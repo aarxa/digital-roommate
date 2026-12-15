@@ -1,3 +1,6 @@
+// AI USAGE: Written with assistance from Claude (Anthropic, Claude Code).
+// The team reviewed, tested and can explain this file.
+
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -25,7 +28,17 @@ namespace LookAtThat
         public ParseResult LastResult => last;
         public ICommandParser Parser => parser;
 
-        readonly ICommandParser parser = new KeywordCommandParser();
+        readonly KeywordCommandParser keywordParser = new KeywordCommandParser();
+        LlmCommandParser llmParser;
+        ICommandParser parser;
+        bool waiting;   // an LLM request is in flight
+
+        /// <summary>True while the cloud parser is waiting for its reply.</summary>
+        public bool Waiting => waiting;
+        public bool UsingLlm => parser == llmParser;
+
+        /// <summary>Switch between the local keyword baseline and the cloud LLM parser (F8).</summary>
+        public void UseLlm(bool on) { parser = on ? (ICommandParser)llmParser : keywordParser; }
         readonly List<string> sent = new List<string>();
         readonly List<LogLine> log = new List<LogLine>();
         readonly List<Rect> uiRects = new List<Rect>();
@@ -44,11 +57,14 @@ namespace LookAtThat
         public void Submit(string text)
         {
             text = (text ?? string.Empty).Trim();
-            if (text.Length == 0) return;
+            if (text.Length == 0 || waiting) return;
             sent.Insert(0, text);
             recall = -1;
+            pendingText = text;
+            waiting = true;
             parser.Parse(text, SceneTarget.All, r =>
             {
+                waiting = false;
                 last = r;
                 human.Execute(r);
                 log.Insert(0, new LogLine { text = text, ok = r.Success, detail = r.Success ? r.ToJson() : (r.Errors.Count > 0 ? r.Errors[0] : "no command") });
@@ -56,10 +72,20 @@ namespace LookAtThat
             });
         }
 
+        string pendingText;
+
+        void Awake()
+        {
+            llmParser = new LlmCommandParser(human != null ? human.character : null);
+            // Start on the LLM when a key is available (or -llm is passed); otherwise the keyword baseline.
+            bool llmArg = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-llm") >= 0;
+            UseLlm(LlmCommandParser.HasKey || llmArg);
+        }
+
         void Start()
         {
             // Warm-up: the first call pays one-off JIT/regex compilation (~3 ms); later calls take ~0.02 ms.
-            if (parser is KeywordCommandParser keyword) keyword.ParseNow("look at the red sphere", SceneTarget.All);
+            keywordParser.ParseNow("look at the red sphere", SceneTarget.All);
         }
 
         // ------------------------------------------------------------------ input
@@ -83,6 +109,7 @@ namespace LookAtThat
                 case KeyCode.F4: if (demoMover) demoMover.Toggle(); return true;
                 case KeyCode.F5: if (evaluator) evaluator.StartEvaluation(); return true;
                 case KeyCode.F6: if (orbit) orbit.ResetView(); return true;
+                case KeyCode.F8: if (!waiting) UseLlm(!UsingLlm); return true;
                 default: return false;
             }
         }
@@ -215,7 +242,7 @@ namespace LookAtThat
 
         void DrawMetrics(float W)
         {
-            Rect r = Panel(new Rect(W - 24 - 440, 20, 440, 238));
+            Rect r = Panel(new Rect(W - 24 - 440, 20, 440, 250));
             float x = r.x + 20, y = r.y + 14;
             GUI.Label(new Rect(x, y, 400, 20), "LIVE METRICS", header);
             y += 28;
@@ -229,7 +256,9 @@ namespace LookAtThat
 
             string settle = human.LastCommandTime < 0f ? "-" : human.Moving ? $"<color={HexWarn}>moving ({human.MovingParts})</color>" : $"{human.SettleTime:0.00} s";
             Row(x, ref y, "settle time", settle, "");
-            string parse = last != null ? $"{last.ParseMilliseconds:0.000} ms" : "-";
+            string parserLabel = UsingLlm ? (LlmCommandParser.HasKey ? $"<color={HexAccent}>cloud LLM</color>" : $"<color={HexWarn}>LLM (no key)</color>") : "keyword";
+            Row(x, ref y, "parser", parserLabel, $"<color={HexMuted}>F8</color>");
+            string parse = last != null ? Ms(last.ParseMilliseconds) : "-";
             Row(x, ref y, "parse latency", parse, $"<color={HexMuted}>{fps:0} fps</color>");
         }
 
@@ -252,6 +281,7 @@ namespace LookAtThat
             y += 30;
         }
 
+        static string Ms(double v) => v >= 100 ? $"{v:0} ms" : v >= 1 ? $"{v:0.0} ms" : $"{v:0.000} ms";
         static string Deg(float v) => float.IsNaN(v) ? "" : $"<color={(v < 2f ? HexGood : v < 6f ? HexWarn : HexBad)}>{v:0.0}°</color>";
         static string Cm(float v) => float.IsNaN(v) ? "" : $"<color={(v < 1.5f ? HexGood : v < 4f ? HexWarn : HexBad)}>{v:0.0} cm</color>";
 
@@ -276,7 +306,7 @@ namespace LookAtThat
 
         void DrawHelp(float W)
         {
-            Rect r = Panel(new Rect(W - 24 - 440, 272, 440, 158));
+            Rect r = Panel(new Rect(W - 24 - 440, 284, 440, 179));
             float x = r.x + 20, y = r.y + 14;
             GUI.Label(new Rect(x, y, 400, 20), "CONTROLS", header);
             y += 24;
@@ -287,6 +317,7 @@ namespace LookAtThat
                 "Up / Down          recall previous commands",
                 "F1 panels  F2 labels  F3 rays  F4 move sphere",
                 "F5 run 30-command eval  F6 reset camera",
+                "F8 switch parser: keyword <-> cloud LLM",
             };
             foreach (string k in keys) { GUI.Label(new Rect(x, y, 410, 22), k, small); y += 21; }
         }
@@ -295,6 +326,14 @@ namespace LookAtThat
         {
             Rect r = Panel(new Rect(24, H - 24 - 66 - 12 - 100, W - 48, 100));
             float x = r.x + 20, y = r.y + 12;
+            if (waiting)
+            {
+                string dots = new string('.', 1 + (int)(Time.unscaledTime * 3f) % 3);
+                GUI.Label(new Rect(x, y, 300, 20), "PARSING", header);
+                GUI.Label(new Rect(x + 190, y, r.width - 230, 20), $"\"{Escape(pendingText)}\"   ·   {parser.Name}", small);
+                GUI.Label(new Rect(x, y + 26, r.width - 40, 26), $"<color={HexWarn}>asking Claude{dots}</color>", monoBig);
+                return;
+            }
             if (last == null)
             {
                 GUI.Label(new Rect(x, y, 300, 20), "PAYLOAD", header);
@@ -303,8 +342,9 @@ namespace LookAtThat
             }
             string head = last.Success ? "PAYLOAD" : (last.Commands.Count > 0 ? "PARTIAL PAYLOAD" : "PARSE FAILED");
             GUI.Label(new Rect(x, y, 300, 20), head, header);
+            string parserName = last.UsedFallback ? $"<color={HexWarn}>{Escape(last.ParserName)}</color>" : Escape(last.ParserName);
             GUI.Label(new Rect(x + 190, y, r.width - 230, 20),
-                $"\"{Escape(last.Input)}\"   ·   {last.ParserName}   ·   {last.ParseMilliseconds:0.000} ms", small);
+                $"\"{Escape(last.Input)}\"   ·   {parserName}   ·   {Ms(last.ParseMilliseconds)}", small);
             string body = last.Commands.Count > 0 ? $"<color={HexGood}>{Escape(last.ToJson())}</color>" : "";
             if (last.Errors.Count > 0) body += (body.Length > 0 ? "   " : "") + $"<color={HexBad}>{Escape(last.Errors[0])}</color>";
             GUI.Label(new Rect(x, y + 26, r.width - 40, 26), body, monoBig);

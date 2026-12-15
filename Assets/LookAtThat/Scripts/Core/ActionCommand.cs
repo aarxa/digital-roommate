@@ -1,3 +1,6 @@
+// AI USAGE: Written with assistance from Claude (Anthropic, Claude Code).
+// The team reviewed, tested and can explain this file.
+
 using System.Collections.Generic;
 using System.Text;
 
@@ -61,6 +64,8 @@ namespace LookAtThat
         public readonly List<ActionCommand> Commands = new List<ActionCommand>();
         public readonly List<string> Errors = new List<string>();
         public double ParseMilliseconds;
+        /// <summary>True when the LLM parser could not answer and the keyword parser was used instead.</summary>
+        public bool UsedFallback;
 
         /// <summary>True when at least one command was produced and no clause failed.</summary>
         public bool Success => Commands.Count > 0 && Errors.Count == 0;

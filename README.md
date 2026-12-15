@@ -107,13 +107,13 @@ Caveats: when someone moves the cup, the world state is told directly; the roomm
 |---|---|
 | `Assets/Scripts/` | Digital Roommate: `Core/`, `Agents/`, `Player/`, `Eval/`, and `Language/` (the merge) |
 | `Assets/Editor/` | `SceneBuilder.cs` builds the whole apartment from code; `BuildPlayer.cs` builds the macOS app |
-| `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. |
+| `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. Updated to Look at That's final version: cloud LLM parser `Scripts/Parsing/LlmCommandParser.cs` (Claude, keyword fallback, **F8** in its scene), fixed gaze settle time, and an evaluation that runs both parsers. |
 | `EvalResults/` | CSVs from every eval run |
 | `Capture/` | screenshots and the Nov 17 demo video |
 
 ## Next
 
-- **LLM parser:** an `ICommandParser` that calls a cloud LLM and returns the same payload. Score it on `RoommateCommandTestSet` against the keyword parser, then run the language eval with it to fill the 2×2 (keyword vs LLM parser × scripted vs world state).
+- **LLM parser:** an `ICommandParser` that calls a cloud LLM and returns the same payload. Look at That's `LlmCommandParser` already does this for look / point / reach. It still needs the roommate verbs (find / put / bring / clean) and the `destination` slot in its schema. Score it on `RoommateCommandTestSet` against the keyword parser, then run the language eval with it to fill the 2×2 (keyword vs LLM parser × scripted vs world state).
 - **Perception-driven beliefs:** the roommate learns the cup moved only by seeing it. Today the world state is told directly when someone moves it.
 - Language demo video for the final presentation.
 

@@ -1,3 +1,6 @@
+// AI USAGE: Written with assistance from Claude (Anthropic, Claude Code).
+// The team reviewed, tested and can explain this file.
+
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,10 +15,12 @@ namespace LookAtThat
     /// Automated evaluation of the full pipeline (parse -> resolve -> IK) on the 30-command test set.
     /// For each command: reset pose, submit the text, wait until the body settles, then record
     /// parse correctness, parse latency, settle time, gaze angular error, pointing error, reach error.
-    /// Output: baseline_eval.csv + baseline_summary.md.
+    /// Uses whichever parser the console is set to (F8): keyword -> baseline_eval.csv + baseline_summary.md,
+    /// cloud LLM -> llm_eval.csv + llm_summary.md. Same 30 commands, so the two compare directly.
     ///
     /// Start with F5 in the app, or from the command line:
-    ///   LookAtThat.exe -runEval "C:\out"    (runs, writes results, quits)
+    ///   LookAtThat.exe -runEval "C:\out"         (keyword parser; runs, writes results, quits)
+    ///   LookAtThat.exe -runEval "C:\out" -llm    (cloud LLM parser; needs ANTHROPIC_API_KEY)
     ///   LookAtThat.exe -showcase "C:\out"   (captures presentation screenshots, quits)
     /// </summary>
     public class EvaluationRunner : MonoBehaviour
@@ -62,8 +67,11 @@ namespace LookAtThat
             public string parsed, error;
             public double ms;
             public float settle = float.NaN, gaze = float.NaN, point = float.NaN, reach = float.NaN;
-            public bool outOfReach;
+            public bool outOfReach, fallback;
         }
+
+        bool llm;
+        string Prefix => llm ? "llm" : "baseline";
 
         IEnumerator RunEval()
         {
@@ -71,6 +79,7 @@ namespace LookAtThat
             Directory.CreateDirectory(outDir);
             var parser = new KeywordCommandParser();
             var rows = new List<Row>();
+            llm = console.UsingLlm;
             yield return new WaitForSeconds(1f); // let the rig build and settle
 
             TestCase[] cases = CommandTestSet.Cases;
@@ -84,6 +93,7 @@ namespace LookAtThat
                 yield return new WaitForSeconds(1.1f);
 
                 console.Submit(tc.Text);
+                while (console.Waiting) yield return null;   // the LLM answers after a network round trip
                 ParseResult res = console.LastResult;
                 var row = new Row
                 {
@@ -91,7 +101,9 @@ namespace LookAtThat
                     parsed = res.Commands.Count > 0 ? res.ToJson() : "",
                     error = res.Errors.Count > 0 ? string.Join(" | ", res.Errors) : "",
                     ok = Matches(res, tc.Expected),
-                    ms = MeasureParseMs(parser, tc.Text, 300),
+                    // keyword: mean of 300 local runs; LLM: the measured network round trip
+                    ms = llm ? res.ParseMilliseconds : MeasureParseMs(parser, tc.Text, 300),
+                    fallback = res.UsedFallback,
                 };
 
                 float t0 = Time.time;
@@ -144,20 +156,20 @@ namespace LookAtThat
 
         void WriteCsv(List<Row> rows)
         {
-            var sb = new StringBuilder("id,category,text,expected,parsed,parse_correct,parse_ms,settle_s,gaze_err_deg,point_err_deg,reach_err_cm,out_of_reach,parser_error\n");
+            var sb = new StringBuilder("id,category,text,expected,parsed,parse_correct,parse_ms,settle_s,gaze_err_deg,point_err_deg,reach_err_cm,out_of_reach,used_fallback,parser_error\n");
             foreach (Row r in rows)
                 sb.Append(r.tc.Id).Append(',').Append(Q(r.tc.Category)).Append(',').Append(Q(r.tc.Text)).Append(',')
                   .Append(Q(Expected(r.tc))).Append(',').Append(Q(r.parsed)).Append(',').Append(r.ok ? 1 : 0).Append(',')
                   .Append(r.ms.ToString("0.0000", Inv)).Append(',').Append(F(r.settle)).Append(',').Append(F(r.gaze)).Append(',')
-                  .Append(F(r.point)).Append(',').Append(F(r.reach)).Append(',').Append(r.outOfReach ? 1 : 0).Append(',')
+                  .Append(F(r.point)).Append(',').Append(F(r.reach)).Append(',').Append(r.outOfReach ? 1 : 0).Append(',').Append(r.fallback ? 1 : 0).Append(',')
                   .Append(Q(r.error)).Append('\n');
-            File.WriteAllText(Path.Combine(outDir, "baseline_eval.csv"), sb.ToString());
+            File.WriteAllText(Path.Combine(outDir, Prefix + "_eval.csv"), sb.ToString());
         }
 
         void WriteSummary(List<Row> rows)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# Baseline evaluation — local keyword parser");
+            sb.AppendLine(llm ? "# Evaluation — " + console.Parser.Name : "# Baseline evaluation — local keyword parser");
             sb.AppendLine();
             sb.AppendLine($"Run: {System.DateTime.Now:yyyy-MM-dd HH:mm} · Unity {Application.unityVersion} · {rows.Count} commands");
             sb.AppendLine();
@@ -185,13 +197,21 @@ namespace LookAtThat
             Stat(sb, "Settle time (s)", good.Select(r => r.settle));
             sb.AppendLine();
             var ms = rows.Select(r => r.ms).ToList();
-            sb.AppendLine($"Parse latency (keyword parser, mean of 300 runs per command): mean {ms.Average():0.0000} ms, max {ms.Max():0.0000} ms");
+            if (llm)
+            {
+                var sorted = ms.OrderBy(v => v).ToList();
+                sb.AppendLine($"Parse latency (network round trip to Claude): mean {ms.Average():0} ms, median {sorted[sorted.Count / 2]:0} ms, max {ms.Max():0} ms");
+                sb.AppendLine();
+                sb.AppendLine($"Keyword fallbacks (LLM unavailable or unusable): {rows.Count(r => r.fallback)} / {rows.Count}");
+            }
+            else
+                sb.AppendLine($"Parse latency (keyword parser, mean of 300 runs per command): mean {ms.Average():0.0000} ms, max {ms.Max():0.0000} ms");
             sb.AppendLine();
             sb.AppendLine("## Failures");
             sb.AppendLine();
             foreach (Row r in rows.Where(r => !r.ok))
                 sb.AppendLine($"- {r.tc.Id} \"{r.tc.Text}\" — expected {Expected(r.tc)}; got {(string.IsNullOrEmpty(r.parsed) ? "nothing" : r.parsed)}{(string.IsNullOrEmpty(r.error) ? "" : " (" + r.error + ")")}");
-            File.WriteAllText(Path.Combine(outDir, "baseline_summary.md"), sb.ToString());
+            File.WriteAllText(Path.Combine(outDir, Prefix + "_summary.md"), sb.ToString());
         }
 
         static void Stat(StringBuilder sb, string name, IEnumerable<float> values)
