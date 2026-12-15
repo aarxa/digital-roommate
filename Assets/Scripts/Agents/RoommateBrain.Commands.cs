@@ -125,9 +125,10 @@ public abstract partial class RoommateBrain
         {
             case ActionType.Clean:
                 if (c.Target != cup.id) { EndCommand(false, $"I can only wash the cup"); return; }
-                if (BelievedCupStatus == "clean") { EndCommand(!cup.dirty, "your cup is already clean"); return; }
+                bool knowsWhere = BelievedCupLocation == cup.ActualLocation;
+                if (BelievedCupStatus == "clean") { EndCommand(!cup.dirty, "your cup is already clean", beliefMatched: knowsWhere); return; }
                 CleanupRequested = true;
-                EndCommand(false, "ok, I'll clean up the cup", deferred: true);
+                EndCommand(false, "ok, I'll clean up the cup", deferred: true, beliefMatched: knowsWhere);
                 return;
 
             case ActionType.Put:
@@ -278,7 +279,12 @@ public abstract partial class RoommateBrain
                         _phase = 0; _phaseT = 0f; body.MoveTo(_goal); // look again where the record says
                         return;
                     }
-                    else { Report(Outcome(false), $"reached {At(_goalLoc)}, but the cup wasn't there", $"there's no cup {At(_goalLoc)}"); return; }
+                    else
+                    {
+                        var miss = Outcome(false); miss.BeliefMatched = false;
+                        Report(miss, $"reached {At(_goalLoc)}, but the cup wasn't there", $"there's no cup {At(_goalLoc)}");
+                        return;
+                    }
                 }
                 body.MoveTo(_dest); Next();
                 return;
@@ -316,10 +322,10 @@ public abstract partial class RoommateBrain
         Publish(o, speech);
     }
 
-    void EndCommand(bool success, string detail, bool deferred = false)
+    void EndCommand(bool success, string detail, bool deferred = false, bool beliefMatched = true)
     {
         var o = Outcome(success);
-        o.Deferred = deferred; o.Detail = detail;
+        o.Deferred = deferred; o.Detail = detail; o.BeliefMatched = beliefMatched;
         Publish(o);
     }
 
