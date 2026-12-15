@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Unity.AI.Navigation;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
@@ -32,6 +33,10 @@ public static class SceneBuilder
 
         PlayerSettings.colorSpace = ColorSpace.Linear;
         PlayerSettings.runInBackground = true;
+        // set on every build, since Look at That's scene builder renames the app to its own
+        PlayerSettings.companyName = "CS6983 Group 1";
+        PlayerSettings.productName = "Digital Roommate";
+        PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { AppIcon() }, IconKind.Any);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -82,10 +87,12 @@ public static class SceneBuilder
         var mBooks = Mat("Books", "#ffffff", 0.2f, tex: tBooks);
         var mMonitor = Mat("MonitorScreen", "#ffffff", 0.9f, tex: tScreen, emissive: 0.9f, emissiveTex: tScreen);
         var mLampShade = Mat("LampShade", "#f2e6cf", 0.1f, emissive: 0.55f);
-        var mBulb = Mat("CeilingLightGlow", "#fff4e0", 0.1f, emissive: 2.0f);
+        var mBulb = Mat("CeilingLightGlow", "#ffeed6", 0.1f, emissive: 0.6f); // brighter blows out to a white oval in first person
         var mFridge = Mat("FridgeSteel", "#d4d9de", 0.8f, metal: 0.6f);
-        var mPlayer = Mat("Player", "#d9dde3", 0.25f);
+        var mPlayer = Mat("Player", "#d9a77f", 0.25f); // skin
         var mPlayerShirt = Mat("PlayerShirt", "#c4683f", 0.1f);
+        var mPlayerPants = Mat("PlayerPants", "#2f3a4a", 0.1f);
+        var mPlayerHair = Mat("PlayerHair", "#3b2a20", 0.2f);
 
         // robot
         var mShell = Mat("RobotShell", "#f4f6f8", 0.8f);
@@ -185,7 +192,10 @@ public static class SceneBuilder
         ceil.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off; Layer(ceil, PlayerOnly);
         var hallCeil = C(PrimitiveType.Cube, look, "Hall Ceiling", new Vector3(4.4f, 2.45f, -5.6f), new Vector3(4f, 0.1f, 3f), mCeiling);
         hallCeil.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off; Layer(hallCeil, PlayerOnly);
-        var lamp0 = C(PrimitiveType.Cylinder, look, "Ceiling Light Disc", new Vector3(0, 2.39f, 0), new Vector3(0.6f, 0.01f, 0.6f), mBulb);
+        // a trim rim around a dimmer glowing disc, so it reads as a light fixture
+        var lampRim = C(PrimitiveType.Cylinder, look, "Ceiling Light Rim", new Vector3(0, 2.395f, 0), new Vector3(0.66f, 0.02f, 0.66f), mTrim);
+        Layer(lampRim, PlayerOnly);
+        var lamp0 = C(PrimitiveType.Cylinder, look, "Ceiling Light Disc", new Vector3(0, 2.37f, 0), new Vector3(0.52f, 0.01f, 0.52f), mBulb);
         Layer(lamp0, PlayerOnly);
 
         // baseboards
@@ -424,10 +434,16 @@ public static class SceneBuilder
         var player = new GameObject("You (Player)");
         player.transform.SetPositionAndRotation(new Vector3(-1.8f, 0f, -1.4f), Quaternion.Euler(0, 55f, 0));
         var cc = player.AddComponent<CharacterController>(); cc.height = 1.8f; cc.radius = 0.3f; cc.center = new Vector3(0, 0.9f, 0);
-        var pvis = C(PrimitiveType.Capsule, player, "Body", Vector3.zero, new Vector3(0.46f, 0.62f, 0.34f), mPlayerShirt);
-        L(pvis, new Vector3(0, 0.98f, 0)); pvis.layer = 2; // Ignore Raycast: hidden from your own camera
-        var legs = C(PrimitiveType.Capsule, player, "Legs", Vector3.zero, new Vector3(0.36f, 0.45f, 0.28f), mJoint); L(legs, new Vector3(0, 0.45f, 0)); legs.layer = 2;
-        var phead = C(PrimitiveType.Sphere, player, "Head", Vector3.zero, Vector3.one * 0.24f, mPlayer); L(phead, new Vector3(0, 1.68f, 0)); phead.layer = 2;
+        // a simple person made of primitives, same height as the 1.8 m CharacterController.
+        // Ignore Raycast layer (2): hidden from your own camera, visible in the overhead view.
+        PlayerPart(player, PrimitiveType.Capsule, "Torso", new Vector3(0, 1.17f, 0), new Vector3(0.40f, 0.34f, 0.24f), mPlayerShirt);
+        PlayerPart(player, PrimitiveType.Capsule, "Arm L", new Vector3(-0.26f, 1.12f, 0), new Vector3(0.11f, 0.30f, 0.11f), mPlayerShirt);
+        PlayerPart(player, PrimitiveType.Capsule, "Arm R", new Vector3(0.26f, 1.12f, 0), new Vector3(0.11f, 0.30f, 0.11f), mPlayerShirt);
+        PlayerPart(player, PrimitiveType.Capsule, "Leg L", new Vector3(-0.1f, 0.42f, 0), new Vector3(0.14f, 0.42f, 0.14f), mPlayerPants);
+        PlayerPart(player, PrimitiveType.Capsule, "Leg R", new Vector3(0.1f, 0.42f, 0), new Vector3(0.14f, 0.42f, 0.14f), mPlayerPants);
+        PlayerPart(player, PrimitiveType.Sphere, "Head", new Vector3(0, 1.66f, 0), Vector3.one * 0.24f, mPlayer);
+        PlayerPart(player, PrimitiveType.Sphere, "Hair", new Vector3(0, 1.71f, -0.02f), new Vector3(0.25f, 0.17f, 0.25f), mPlayerHair);
+        PlayerPart(player, PrimitiveType.Sphere, "Nose", new Vector3(0, 1.66f, 0.12f), Vector3.one * 0.05f, mPlayer); // shows which way you face
         var camGo = new GameObject("Your Eyes (Camera)"); camGo.tag = "MainCamera";
         camGo.transform.SetParent(player.transform, false); camGo.transform.localPosition = new Vector3(0, 1.62f, 0);
         camGo.transform.localRotation = Quaternion.Euler(10f, 0, 0);
@@ -810,6 +826,30 @@ public static class SceneBuilder
     }
 
     static GameObject L(GameObject g, Vector3 localPos) { g.transform.localPosition = localPos; return g; }
+
+    static void PlayerPart(GameObject player, PrimitiveType type, string name, Vector3 localPos, Vector3 scale, Material m)
+    {
+        var g = L(C(type, player, name, Vector3.zero, scale, m), localPos);
+        g.layer = 2;
+    }
+
+    /// App icon: the robot's cyan status ring around an orange cup, on the scene's dark background.
+    static Texture2D AppIcon()
+    {
+        Color bg = Hex("#0b0f17"), ring = Hex("#38bdf8"), cup = Hex("#f5a65b");
+        var t = Tex("AppIcon", 256, (u, v) =>
+        {
+            float dx = u - 0.5f, dy = v - 0.5f, r = Mathf.Sqrt(dx * dx + dy * dy);
+            if (Mathf.Abs(r - 0.38f) < 0.035f) return ring;
+            if (u > 0.36f && u < 0.60f && v > 0.30f && v < 0.62f) return cup;           // cup body
+            float hx = u - 0.60f, hy = v - 0.46f, hr = Mathf.Sqrt(hx * hx + hy * hy);
+            if (u > 0.60f && hr > 0.055f && hr < 0.09f) return cup;                      // handle
+            return bg;
+        });
+        var imp = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(t));
+        imp.wrapMode = TextureWrapMode.Clamp; imp.SaveAndReimport();
+        return t;
+    }
     static GameObject Rot(GameObject g, float x, float y, float z) { g.transform.rotation = Quaternion.Euler(x, y, z) * g.transform.rotation; return g; }
 }
 
