@@ -18,8 +18,8 @@ using UnityEngine;
 /// episode time. During an eval the LLM parser never falls back to keywords, so its scores are its own.
 /// Two command sets (issue #4): the canonical commands, or the same requests paraphrased. A row only succeeds if
 /// the parser read the command as intended AND the robot then did it.
-/// Headless: DigitalRoommate -batchmode -autoeval-commands 16 [-parser llm] [-commands paraphrase]
-///           DigitalRoommate -batchmode -autoeval-parse [-parser llm]     (parse test set only, no robot)
+/// Headless: DigitalRoommate -batchmode -autoeval-commands 16 [-parser llm|local] [-ollama-model NAME] [-commands paraphrase]
+///           DigitalRoommate -batchmode -autoeval-parse [-parser llm|local]     (parse test set only, no robot)
 public class CommandEvalRunner : MonoBehaviour
 {
     public RoommateConsole console;
@@ -99,7 +99,7 @@ public class CommandEvalRunner : MonoBehaviour
     public string LastCsv { get; private set; }
 
     Coroutine _co;
-    bool _llmHeld, _savedFallback, _settingsHeld, _prevAuto, _prevBase;
+    bool _llmHeld, _savedFallback, _savedLocalFallback, _settingsHeld, _prevAuto, _prevBase;
 
     void Awake() { if (!console) console = GetComponent<RoommateConsole>(); }
 
@@ -123,17 +123,18 @@ public class CommandEvalRunner : MonoBehaviour
         DemoController.I.EvalRunning = true;
         console.CancelPending();
         console.RegisterTargets();
-        if (console.Llm != null)
+        if (console.Llm != null && console.Local != null)
         {
-            _savedFallback = console.Llm.fallbackToKeyword; _llmHeld = true;
-            console.Llm.fallbackToKeyword = false;
+            // both LLM parsers: no keyword fallback during an eval
+            _savedFallback = console.Llm.fallbackToKeyword; _savedLocalFallback = console.Local.fallbackToKeyword; _llmHeld = true;
+            console.Llm.fallbackToKeyword = false; console.Local.fallbackToKeyword = false;
         }
     }
 
     void Finish()
     {
         Running = false;
-        if (_llmHeld) { console.Llm.fallbackToKeyword = _savedFallback; _llmHeld = false; }
+        if (_llmHeld) { console.Llm.fallbackToKeyword = _savedFallback; console.Local.fallbackToKeyword = _savedLocalFallback; _llmHeld = false; }
         var dc = DemoController.I;
         dc.EvalRunning = false;
         if (ParseOnly) return;   // the robot wasn't touched
@@ -158,6 +159,10 @@ public class CommandEvalRunner : MonoBehaviour
     IEnumerator ParseSetCo()
     {
         var parser = console.Parser;
+        // A local model is loaded into memory by its first request: one untimed warm-up parse, so loading neither
+        // fails a test sentence nor counts as parse time.
+        // (Each request stands alone, and "hi there" is in neither test set.)
+        if (console.UsingLocal) yield return ParseOne(parser, "hi there", _ => { });
         foreach (var tc in RoommateCommandTestSet.Cases)
         {
             ParseResult r = null;
@@ -302,7 +307,7 @@ public class CommandEvalRunner : MonoBehaviour
         if (ParseOnly) LastCsv = path;
     }
 
-    string Tag() => console.UsingLlm ? "llm" : "keyword";
+    string Tag() => console.ParserTag;
     static string Stamp() => System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
 
     static string Dir()

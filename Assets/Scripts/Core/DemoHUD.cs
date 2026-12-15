@@ -45,7 +45,10 @@ public class DemoHUD : MonoBehaviour
     }
 
     /// "Claude (LLM)" or "keyword", for the panels.
-    string ParserLabel => _console == null ? "keyword" : _console.UsingLlm ? "Claude (LLM)" : "keyword";
+    string ParserLabel => _console == null ? "keyword" : _console.ParserLabel;
+    /// Button-sized parser names: keyword, Claude, local LLM.
+    string Short(LookAtThat.ICommandParser p) =>
+        _console == null || p == _console.Keyword ? "keyword" : p == _console.Llm ? "Claude" : "local LLM";
 
     void Update()
     {
@@ -159,10 +162,15 @@ public class DemoHUD : MonoBehaviour
         if (Btn("Switch camera", "Tab")) dc.ObserverOverride = !dc.ObserverOverride;
         if (_console != null)
         {
-            if (Btn(_console.UsingLlm ? "Parser: Claude (LLM) → use keyword" : "Parser: keyword → use Claude (LLM)", "F8"))
-                _console.UseLlm(!_console.UsingLlm);
+            if (Btn($"Parser: {Short(_console.Parser)} → {Short(_console.NextParser)}", "F8"))
+                _console.CycleParser();
             if (_console.UsingLlm && !RoommateLlmParser.HasKey)
                 GUILayout.Label(Col(HudStyle.WarnHex, $"No API key: set ANTHROPIC_API_KEY or add {RoommateLlmParser.KeyFile}. The keyword parser answers meanwhile."), _small);
+            var local = _console.Local;
+            if (_console.UsingLocal && local.ServerUp == false)
+                GUILayout.Label(Col(HudStyle.WarnHex, $"Ollama isn't running ({RoommateOllamaParser.BaseUrl}). Start it; the keyword parser answers meanwhile."), _small);
+            else if (_console.UsingLocal && local.ModelReady == false)
+                GUILayout.Label(Col(HudStyle.WarnHex, $"Ollama doesn't have {local.model}: run ollama pull {local.model}. The keyword parser answers meanwhile."), _small);
         }
 
         GUILayout.Space(8);

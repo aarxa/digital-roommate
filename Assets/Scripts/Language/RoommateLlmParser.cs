@@ -190,8 +190,25 @@ public class RoommateLlmParser : ICommandParser
 
     string BuildRequestJson(string text, IReadOnlyList<SceneTarget> targets)
     {
-        var ids = new List<string>();
-        var places = new List<string>();
+        string system = Prompt(targets, keyword, out var ids, out var places);
+        var sb = new StringBuilder();
+        sb.Append("{\"model\":").Append(Str(model))
+          .Append(",\"max_tokens\":16000")
+          .Append(",\"fallbacks\":\"default\"")
+          .Append(",\"system\":").Append(Str(system))
+          .Append(",\"messages\":[{\"role\":\"user\",\"content\":").Append(Str(text)).Append("}]")
+          .Append(",\"output_config\":{\"effort\":").Append(Str(effort))
+          .Append(",\"format\":{\"type\":\"json_schema\",\"schema\":").Append(Schema(ids, places)).Append("}}}");
+        return sb.ToString();
+    }
+
+    /// The system prompt both LLM parsers send (Claude here, a local model in RoommateOllamaParser), so they
+    /// are compared on exactly the same instructions. ids / places feed Schema's enums.
+    internal static string Prompt(IReadOnlyList<SceneTarget> targets, RoommateKeywordParser keyword,
+                                  out List<string> ids, out List<string> places)
+    {
+        ids = new List<string>();
+        places = new List<string>();
         var things = new StringBuilder();
         foreach (SceneTarget t in targets)
         {
@@ -202,7 +219,7 @@ public class RoommateLlmParser : ICommandParser
             things.Append("- ").Append(t.id).Append(": ").Append(Describe(t, kind)).Append('\n');
         }
 
-        string system =
+        return
             "You turn one typed request to a home robot into commands for the robot.\n" +
             "The robot shares a small apartment with the person typing. The person speaks to the robot: " +
             "\"you\" and \"your\" in a request mean the robot, \"me\" and \"my\" mean the person. There is one cup, " +
@@ -218,16 +235,6 @@ public class RoommateLlmParser : ICommandParser
             "- Map other wordings, synonyms and pronouns onto these actions and ids when the meaning is clear.\n" +
             "- If the request can't be expressed with these actions and ids, or it is unclear what it refers to, " +
             "return no commands and say why in error. Otherwise error is an empty string. Never invent an id.";
-
-        var sb = new StringBuilder();
-        sb.Append("{\"model\":").Append(Str(model))
-          .Append(",\"max_tokens\":16000")
-          .Append(",\"fallbacks\":\"default\"")
-          .Append(",\"system\":").Append(Str(system))
-          .Append(",\"messages\":[{\"role\":\"user\",\"content\":").Append(Str(text)).Append("}]")
-          .Append(",\"output_config\":{\"effort\":").Append(Str(effort))
-          .Append(",\"format\":{\"type\":\"json_schema\",\"schema\":").Append(Schema(ids, places)).Append("}}}");
-        return sb.ToString();
     }
 
     static string Describe(SceneTarget t, RoommateKeywordParser.Kind kind)
@@ -241,7 +248,8 @@ public class RoommateLlmParser : ICommandParser
         }
     }
 
-    static string Schema(List<string> ids, List<string> places)
+    /// The reply's JSON schema, shared by both LLM parsers: Claude's structured outputs and Ollama's "format".
+    internal static string Schema(List<string> ids, List<string> places)
     {
         return "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"commands\",\"error\"],\"properties\":{" +
                "\"commands\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false," +
@@ -290,18 +298,26 @@ public class RoommateLlmParser : ICommandParser
             foreach (ApiBlock b in resp.content)
                 if (b != null && b.type == "text" && !string.IsNullOrEmpty(b.text)) json = b.text;
         if (json == null) { problem = "no text in the reply"; return null; }
+        return FromModelJson(input, json, targets, keyword, Name, out problem);
+    }
 
+    /// The model's reply ({"commands":[...],"error":"..."}) -> ParseResult, every command checked with the
+    /// keyword parser's rules. Shared by both LLM parsers. Null (and a reason) if it isn't valid JSON.
+    internal static ParseResult FromModelJson(string input, string json, IReadOnlyList<SceneTarget> targets,
+                                              RoommateKeywordParser keyword, string parserName, out string problem)
+    {
+        problem = null;
         LlmOutput output;
         try { output = JsonUtility.FromJson<LlmOutput>(json); }
         catch (Exception) { problem = "reply was not valid JSON"; return null; }
         if (output == null) { problem = "reply was not valid JSON"; return null; }
 
-        var result = new ParseResult { Input = input, ParserName = Name };
+        var result = new ParseResult { Input = input, ParserName = parserName };
         if (output.commands != null)
             foreach (LlmCommand c in output.commands)
             {
                 if (c == null) continue;
-                string err = ToCommand(c, targets, out ActionCommand cmd);
+                string err = ToCommand(c, targets, keyword, out ActionCommand cmd);
                 if (err != null) result.Errors.Add(err);
                 else result.Commands.Add(cmd);
             }
@@ -311,7 +327,7 @@ public class RoommateLlmParser : ICommandParser
     }
 
     /// One reply command -> ActionCommand, with the same rules as the keyword parser. Returns an error or null.
-    string ToCommand(LlmCommand c, IReadOnlyList<SceneTarget> targets, out ActionCommand cmd)
+    static string ToCommand(LlmCommand c, IReadOnlyList<SceneTarget> targets, RoommateKeywordParser keyword, out ActionCommand cmd)
     {
         cmd = default;
         if (!TryAction(c.action, out ActionType a)) return $"unknown action \"{c.action}\"";
@@ -375,7 +391,7 @@ public class RoommateLlmParser : ICommandParser
     }
 
     /// JSON string literal with escaping.
-    static string Str(string s)
+    internal static string Str(string s)
     {
         var sb = new StringBuilder("\"");
         foreach (char ch in s ?? "")
