@@ -18,6 +18,31 @@ public class ScriptedBrain : RoommateBrain
     readonly List<Step> _plan = new List<Step>();
     int _i; bool _started; float _timer;
     string _beliefStatus;
+    Vector3 _beliefPos; string _beliefLoc;   // where the script thinks the cup is (only its own actions)
+
+    // ---------------------------------------------------------------- beliefs (for typed commands)
+    protected override bool ContinueAfterFailedPickup => true;
+    protected override string BelievedCupStatus => _beliefStatus;
+
+    protected override bool TryBelieve(string id, out Vector3 pos, out string location)
+    {
+        if (id == cup.id)
+        {
+            pos = _beliefLoc == "hand" ? body.hand.position : Up(_beliefPos); location = _beliefLoc;
+            return true;
+        }
+        return TryLocateFixed(id, out pos, out location);
+    }
+
+    protected override void OnCupMovedByCommand(string location, Vector3 position)
+    {
+        _beliefLoc = location;
+        if (location != "hand") _beliefPos = position;
+    }
+
+    /// Commands wait until the script is idle: relaxing, waiting to be asked, or done.
+    bool Interruptible => Finished || _i >= _plan.Count || _plan[_i].op == Op.WaitForTrigger ||
+                          (_plan[_i].op == Op.Walk && _plan[_i].label.StartsWith("relaxing"));
 
     public override void BeginEpisode()
     {
@@ -41,10 +66,17 @@ public class ScriptedBrain : RoommateBrain
         _plan.Add(new Step(Op.Wash, default, null, "washing the cup"));
         _plan.Add(new Step(Op.Done, default, null, "cleanup done"));
         _i = 0; _started = false; _beliefStatus = "clean";
+        _beliefPos = cup0; _beliefLoc = cup.ActualLocation;
     }
 
     void Update()
     {
+        if (HasCommand && (CommandRunning || Interruptible))
+        {
+            TickCommands();
+            if (!HasCommand) _started = false; // re-enter the step it was on
+            return;
+        }
         if (Finished || _i >= _plan.Count) return;
         var s = _plan[_i];
         if (!_started) { _started = true; _timer = 0f; Say(s.label); Enter(s); }
@@ -73,6 +105,7 @@ public class ScriptedBrain : RoommateBrain
                 body.EndReach();
                 if (!body.TryGrab(cup)) { FailedPickups++; WS.AddLog("roommate: pickup failed (cup not where the script expected)"); }
                 WS.Set(cup.id, "hand", _beliefStatus, "roommate", body.hand.position); // scripted effect
+                _beliefLoc = "hand";
                 return true;
 
             case Op.Drink:
@@ -90,6 +123,7 @@ public class ScriptedBrain : RoommateBrain
                 body.EndReach();
                 body.Place(s.pos);
                 WS.Set(cup.id, s.loc, _beliefStatus, "roommate", s.pos);
+                _beliefPos = s.pos; _beliefLoc = s.loc;
                 if (s.loc == "table") DrinkDone = true;
                 return true;
 

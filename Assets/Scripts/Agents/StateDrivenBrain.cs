@@ -25,14 +25,33 @@ public class StateDrivenBrain : RoommateBrain
 
     void Update()
     {
-        if (Finished) return;
+        if (Finished && !HasCommand) return;
         _root.Tick();
+    }
+
+    // ---------------------------------------------------------------- beliefs (for typed commands)
+    protected override bool RereadsBelief => true;
+
+    protected override bool TryBelieve(string id, out Vector3 pos, out string location)
+    {
+        if (id == cup.id)
+        {
+            var r = CupRec;
+            if (r == null) { pos = default; location = null; return false; }
+            pos = r.location == "hand" ? r.position : Up(r.position); location = r.location;
+            return true;
+        }
+        return TryLocateFixed(id, out pos, out location);
     }
 
     // ---------------------------------------------------------------- tree
     BTNode Build()
     {
         return new BTSelector("Root",
+            new BTSequence("Do what you asked",
+                new BTCondition("you asked for something", () => HasCommand),
+                new BTAction("follow your request", null, TickCommands)),
+
             new BTSequence("Clean up the cup",
                 new BTCondition("cup dirty & (asked | you're away)",
                     () => DrinkDone && CupRec != null && CupRec.status == "dirty" && CleanupTriggered),
@@ -180,7 +199,7 @@ public class StateDrivenBrain : RoommateBrain
             {
                 bool work = DrinkDone && CupRec != null && CupRec.status == "dirty" && CleanupTriggered;
                 bool drink = _thirsty && CupRec != null && CupRec.status == "clean" && cup.HeldBy == null;
-                return work || drink ? BTStatus.Failure : BTStatus.Running;
+                return work || drink || HasCommand ? BTStatus.Failure : BTStatus.Running;
             });
     }
 }

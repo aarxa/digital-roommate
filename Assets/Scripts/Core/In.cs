@@ -6,6 +6,12 @@ using UnityEngine.InputSystem;
 /// Tiny input shim so the project works with either the new Input System or the legacy Input Manager.
 public static class In
 {
+    /// True while you type in the command box, so letters don't also fire the demo's hotkeys or walk you around.
+    public static bool Blocked;
+
+    public static bool Down(KeyCode k) => !Blocked && RawDown(k);
+    public static bool Held(KeyCode k) => !Blocked && RawHeld(k);
+
 #if ENABLE_INPUT_SYSTEM
     static Key Map(KeyCode k)
     {
@@ -20,13 +26,13 @@ public static class In
         return Key.None;
     }
 
-    public static bool Down(KeyCode k)
+    static bool RawDown(KeyCode k)
     {
         var kb = Keyboard.current; if (kb == null) return false;
         var key = Map(k); return key != Key.None && kb[key].wasPressedThisFrame;
     }
 
-    public static bool Held(KeyCode k)
+    static bool RawHeld(KeyCode k)
     {
         var kb = Keyboard.current; if (kb == null) return false;
         var key = Map(k); return key != Key.None && kb[key].isPressed;
@@ -43,8 +49,8 @@ public static class In
         var m = Mouse.current; return m == null ? Vector2.zero : m.delta.ReadValue();
     }
 #else
-    public static bool Down(KeyCode k) => Input.GetKeyDown(k);
-    public static bool Held(KeyCode k) => Input.GetKey(k);
+    static bool RawDown(KeyCode k) => Input.GetKeyDown(k);
+    static bool RawHeld(KeyCode k) => Input.GetKey(k);
     public static bool MouseHeld(int button) => Input.GetMouseButton(button);
     public static Vector2 MouseDelta() => new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 10f;
 #endif

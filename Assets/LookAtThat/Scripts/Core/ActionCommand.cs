@@ -3,8 +3,10 @@ using System.Text;
 
 namespace LookAtThat
 {
-    /// <summary>What the body should do. Matches the proposal payload: "look | point | reach" (+ reset).</summary>
-    public enum ActionType { Look, Point, Reach, Reset }
+    /// <summary>What the body should do. Matches the proposal payload: "look | point | reach" (+ reset).
+    /// Digital Roommate merge: Find / Clean / Put / Bring are household tasks the roommate robot plans
+    /// against its world state. They are appended so the original values keep their numbers.</summary>
+    public enum ActionType { Look, Point, Reach, Reset, Find, Clean, Put, Bring }
 
     /// <summary>Which hand to use. Auto = the hand on the same side as the target.</summary>
     public enum HandSide { Auto, Left, Right }
@@ -19,12 +21,22 @@ namespace LookAtThat
         public ActionType Action;
         public string Target;   // SceneTarget.id, e.g. "red_sphere" (null for Reset)
         public HandSide Hand;
+        public string Destination; // Put / Bring only: where the target should end up, e.g. "sink" or "you"
 
         public ActionCommand(ActionType action, string target, HandSide hand = HandSide.Auto)
         {
             Action = action;
             Target = target;
             Hand = hand;
+            Destination = null;
+        }
+
+        public ActionCommand(ActionType action, string target, string destination)
+        {
+            Action = action;
+            Target = target;
+            Hand = HandSide.Auto;
+            Destination = destination;
         }
 
         public string ToJson()
@@ -32,6 +44,7 @@ namespace LookAtThat
             var sb = new StringBuilder();
             sb.Append("{\"action\":\"").Append(Action.ToString().ToLowerInvariant()).Append('"');
             if (!string.IsNullOrEmpty(Target)) sb.Append(",\"target\":\"").Append(Target).Append('"');
+            if (!string.IsNullOrEmpty(Destination)) sb.Append(",\"destination\":\"").Append(Destination).Append('"');
             if (Hand != HandSide.Auto) sb.Append(",\"hand\":\"").Append(Hand.ToString().ToLowerInvariant()).Append('"');
             sb.Append('}');
             return sb.ToString();

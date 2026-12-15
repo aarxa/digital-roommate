@@ -6,6 +6,7 @@ public class DemoHUD : MonoBehaviour
 {
     public DemoController dc;
     public EvalRunner eval;
+    public CommandEvalRunner commandEval;
     public bool showHelp = true;
     public bool hidden;
     public static bool Suppress;   // used by the capture tool for clean screenshots
@@ -54,6 +55,7 @@ public class DemoHUD : MonoBehaviour
         RightPanel(W, H);
         AwayBanner(W);
         if (eval.Running || eval.Results.Count > 0) EvalPanel(W, H);
+        else if (commandEval != null && (commandEval.Running || commandEval.Results.Count > 0)) CommandEvalPanel(W, H);
     }
 
     void LeftPanel(float H)
@@ -62,7 +64,7 @@ public class DemoHUD : MonoBehaviour
         GUILayout.BeginArea(new Rect(12, 12, 310, H - 24));
         GUILayout.BeginVertical(_panel);
         GUILayout.Label("DIGITAL ROOMMATE", _title);
-        GUILayout.Label("Midpoint prototype · persistent world state", _small);
+        GUILayout.Label("Language commands · persistent world state", _small);
         GUILayout.Space(6);
         GUILayout.Label($"<b>Controller:</b> {b.AgentName}", Rich(_label));
         GUILayout.Label($"<b>Doing:</b> {b.CurrentAction}", Rich(_label));
@@ -91,10 +93,12 @@ public class DemoHUD : MonoBehaviour
         if (GUILayout.Button("Run eval ×10", _btn)) eval.Run(10);
         if (GUILayout.Button("Run eval ×30", _btn)) eval.Run(30);
         GUILayout.EndHorizontal();
+        if (commandEval != null && GUILayout.Button("Run language eval ×16", _btn)) commandEval.Run(16);
         GUI.enabled = true;
         if (eval.Running && GUILayout.Button("Stop eval", _btn)) eval.Stop();
+        if (commandEval != null && commandEval.Running && GUILayout.Button("Stop language eval", _btn)) commandEval.Stop();
 
-        if (showHelp) GUILayout.Label("WASD walk · right-mouse look · Tab overhead · H hide panels", _small);
+        if (showHelp) GUILayout.Label("Enter type a request · WASD walk · right-mouse look · Tab overhead · H hide panels", _small);
         GUILayout.EndVertical();
         GUILayout.EndArea();
     }
@@ -132,10 +136,22 @@ public class DemoHUD : MonoBehaviour
         string txt = eval.Running
             ? $"Running evaluation… {eval.Done}/{eval.Total} episodes (×{eval.timeScale} speed)\n\n{eval.Summary()}"
             : $"Evaluation results ({eval.Results.Count} episodes)\n\n{eval.Summary()}\nCSV: {eval.LastCsv}";
-        var r = new Rect(W * 0.5f - 320, H - 210, 640, 196);
+        var r = new Rect(W * 0.5f - 320, H - 330, 640, 196); // above the command box
         GUI.Box(r, "", _panel);
         GUI.Label(new Rect(r.x + 12, r.y + 8, r.width - 24, r.height - 16), txt, _mono);
         if (!eval.Running && GUI.Button(new Rect(r.xMax - 70, r.y + 6, 60, 22), "close")) eval.Results.Clear();
+    }
+
+    void CommandEvalPanel(float W, float H)
+    {
+        var ce = commandEval;
+        string txt = ce.Running
+            ? $"Running language evaluation… {ce.Done}/{ce.Total} episodes (×{ce.timeScale} speed)\n\n{ce.Summary()}"
+            : $"Language evaluation ({ce.Results.Count} episodes)\n\n{ce.Summary()}\nCSV: {ce.LastCsv}";
+        var r = new Rect(W * 0.5f - 340, H - 330, 680, 196);
+        GUI.Box(r, "", _panel);
+        GUI.Label(new Rect(r.x + 12, r.y + 8, r.width - 24, r.height - 16), txt, _mono);
+        if (!ce.Running && GUI.Button(new Rect(r.xMax - 70, r.y + 6, 60, 22), "close")) ce.Results.Clear();
     }
 
     void WorldTags()
