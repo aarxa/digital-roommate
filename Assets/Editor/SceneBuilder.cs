@@ -446,6 +446,10 @@ public static class SceneBuilder
         var eval = ctl.AddComponent<EvalRunner>();
         var hud = ctl.AddComponent<DemoHUD>(); hud.dc = dc; hud.eval = eval;
         ctl.AddComponent<DemoCapture>();
+        // language layer (merged from Look at That)
+        var console = ctl.AddComponent<RoommateConsole>(); console.dc = dc; console.hud = hud;
+        var cmdEval = ctl.AddComponent<CommandEvalRunner>(); cmdEval.console = console;
+        hud.commandEval = cmdEval;
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

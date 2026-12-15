@@ -18,6 +18,7 @@ public class RobotRig : MonoBehaviour
     void Start()
     {
         _eyeHomeL = eyeL.localPosition; _eyeHomeR = eyeR.localPosition; _eyeScale = eyeL.localScale;
+        body.head = head;
         _blinkAt = Time.time + 2f;
     }
 

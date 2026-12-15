@@ -19,7 +19,8 @@ public class RoommateBody : MonoBehaviour
 
     Vector3 _handLocal;
     Vector3? _reachTarget;     // world
-    Vector3? _handOverride;    // world, e.g. drinking / washing
+    Vector3? _handOverride;    // world, e.g. drinking / washing / pointing
+    Vector3? _gaze;            // world: what a language command told it to look at
     int _moveFrame;
     Vector3 _faceTarget; bool _hasFace;
 
@@ -70,6 +71,21 @@ public class RoommateBody : MonoBehaviour
     public void StartReach(Vector3 worldTarget) { _reachTarget = worldTarget; _handOverride = null; }
     public void EndReach() { _reachTarget = null; }
     public void SetHandOverride(Vector3? world) { _handOverride = world; }
+    public void SetGaze(Vector3? world) { _gaze = world; }
+
+    /// Rotates in place toward a world point; true once it is facing it.
+    public bool TurnTowards(Vector3 world, float degPerSec = 240f)
+    {
+        var d = world - transform.position; d.y = 0f;
+        if (d.sqrMagnitude < 1e-4f) return true;
+        var q = Quaternion.LookRotation(d);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, q, degPerSec * Time.deltaTime);
+        return Quaternion.Angle(transform.rotation, q) < 3f;
+    }
+
+    /// Where the robot's head is (the rig sets it; a sensible height otherwise).
+    [HideInInspector] public Transform head;
+    public Vector3 EyePosition => head != null ? head.position : transform.position + Vector3.up * 1.45f;
 
     Vector3 Clamp(Vector3 world)
     {
@@ -79,7 +95,7 @@ public class RoommateBody : MonoBehaviour
 
     /// Where the robot's eyes should look: reach target, else where it is walking, else ahead.
     public Vector3 LookPoint =>
-        _reachTarget ?? _handOverride ?? (agent.enabled && agent.isOnNavMesh && agent.hasPath ? agent.steeringTarget + Vector3.up * 0.9f
+        _gaze ?? _reachTarget ?? _handOverride ?? (agent.enabled && agent.isOnNavMesh && agent.hasPath ? agent.steeringTarget + Vector3.up * 0.9f
                                           : transform.position + transform.forward * 2f + Vector3.up * 1.4f);
     public bool Reaching => _reachTarget.HasValue;
 
@@ -109,7 +125,7 @@ public class RoommateBody : MonoBehaviour
     public void DropAll()
     {
         if (Held != null) { Held.PlaceAt(new Vector3(transform.position.x, 0f, transform.position.z)); Held = null; }
-        _reachTarget = null; _handOverride = null;
+        _reachTarget = null; _handOverride = null; _gaze = null;
     }
 
     void Update()

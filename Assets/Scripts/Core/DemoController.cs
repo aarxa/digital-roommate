@@ -58,6 +58,16 @@ public class DemoController : MonoBehaviour
             ev.quitWhenDone = true;
             ev.Run(n);
         }
+
+        // Headless language eval: Player -batchmode -autoeval-commands N → typed commands on N layouts.
+        int j = System.Array.IndexOf(args, "-autoeval-commands");
+        if (j >= 0)
+        {
+            int n = j + 1 < args.Length && int.TryParse(args[j + 1], out var v) ? v : 16;
+            var ce = GetComponent<CommandEvalRunner>();
+            ce.quitWhenDone = true;
+            ce.Run(n);
+        }
     }
 
     void Update()

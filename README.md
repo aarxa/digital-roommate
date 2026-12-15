@@ -1,45 +1,124 @@
-# Digital Roommate — midpoint prototype (Unity 6.3)
+# Digital Roommate: language commands + persistent world state (Unity 6.3)
 
-One roommate, one apartment, one cup loop: **use → leave on table → you step out → it cleans up → you return and find it.**
-Architecture matches the proposal: **Planner (behavior tree) → Execution (NavMesh + arm reach + attach-point pickups) → World State (JSON record) → Unity scene.**
+CS 6983 · Physical AI · final project
+
+A robot roommate shares an apartment with you. It uses a cup, leaves it on the table and cleans up later, and now it also follows **typed requests** like *"where's my cup?"*, *"put my cup in the sink"* or *"bring me my cup"*.
+
+This project merges two course projects:
+- **Digital Roommate:** the apartment, the robot, the persistent **world state**, the behavior-tree planner, the scripted baseline and the evaluation harness.
+- **Look at That** (language-driven gaze and reach): the typed-command → parser → **JSON payload** pipeline. Its original scene still runs from this project (see "Project layout").
+
+**Research question:** does a persistent world state help a language-driven embodied agent follow commands correctly after the world changes?
+
+```
+"put my cup in the sink" ─► parser ─► {"action":"put","target":"cup","destination":"sink"}
+                           (keyword now, LLM next)                    │
+                                                                      ▼
+            world state resolves "my cup" (where it actually is, even if someone moved it)
+                                                                      │
+              behavior tree plans it ─► walk (NavMesh) ─► look / point / reach / grab / carry (two-bone IK arm)
+```
 
 ## Setup (5 min)
-1. Open **Unity Hub** → sign in → *Preferences ▸ Licenses ▸ Add ▸ Get a free personal license*.
-2. Hub → *Projects ▸ Add ▸ Add project from disk* → pick this `DigitalRoommate` folder → open with **6000.3.24f1**.
-3. On first open the scene is built automatically (`Assets/Scenes/Apartment.unity`). If not: menu **Digital Roommate ▸ Build Demo Scene**.
-4. Press **Play**. (Maximize the Game view; the HUD scales with screen height.)
 
-## Controls
+> **Unity version is mandatory: 6000.3.24f1 only** (course rule). Never accept an "upgrade project" prompt.
+
+1. **Unity Hub** ▸ *Projects ▸ Add ▸ Add project from disk* ▸ pick this folder ▸ open with **6000.3.24f1**.
+2. Packages install on first open (AI Navigation, Animation Rigging 1.4.1).
+3. The apartment scene is built automatically (`Assets/Scenes/Apartment.unity`). To rebuild it: **Digital Roommate ▸ Build Demo Scene**.
+4. Press **Play** and maximize the Game view.
+
+## Talking to the roommate
+
+Press **Enter**, type, press **Enter** again (**Esc** cancels, **Up/Down** recalls). While you type, the letter hotkeys are off.
+
+| You type | Payload | What it does |
+|---|---|---|
+| `where's my cup?` | `{"action":"find","target":"cup"}` | points at where it believes the cup is and tells you |
+| `look at the cup` / `look at me` | `{"action":"look","target":"cup"}` | turns and looks |
+| `point at my cup` | `{"action":"point","target":"cup"}` | turns and points with its arm |
+| `reach for the cup` | `{"action":"reach","target":"cup"}` | walks over and reaches |
+| `put my cup in the sink` | `{"action":"put","target":"cup","destination":"sink"}` | picks it up and carries it |
+| `move the cup to the coffee table` | `…"destination":"coffee_table"}` | same, any surface: sink, counter, desk, table, coffee table |
+| `bring me my cup` | `{"action":"bring","target":"cup","destination":"you"}` | carries it to the surface nearest you |
+| `clean up your cup` | `{"action":"clean","target":"cup"}` | takes it to the sink and washes it |
+| `look at the cup then point at the desk` | two commands | runs them in order |
+| `stop` | `{"action":"reset"}` | cancels |
+
+The panel above the box shows the payload and the result (✓/✗ with the aim or reach error).
+
+The **keyword parser** is the baseline. Like Look at That's, it has no synonyms and no pronouns, so *"wash my mug"* or *"put it away"* fail. That's the gap the LLM parser is meant to close.
+
+## Other controls
+
 | Key | Action |
 |---|---|
 | WASD / hold right-mouse | walk / look (you) |
 | **O** | step out / come home |
-| **C** | ask: "clean up your cup" |
-| **P** | someone else moves the cup (to desk / coffee table / counter) |
+| **C** | ask "clean up your cup" (same as typing it) |
+| **P** | someone else moves the cup (desk / coffee table / counter) |
 | **B** | switch state-driven ⇄ scripted baseline (resets) |
 | **M** | autonomous cleanup while away ⇄ ask-only |
 | **R** / **L** | reset / random layout |
-| **Tab** | toggle overhead observer camera |
-| HUD buttons | everything above + **Run eval ×10 / ×30** |
+| **Tab** | overhead observer camera |
+| **H** | hide panels |
+| HUD buttons | everything above, plus **Run eval ×10 / ×30** and **Run language eval ×16** |
 
-## Live demo script (~3 min)
-1. **Play.** Roommate walks to the counter, picks up the cup, drinks at the table, leaves it (marker turns red, record → `table, dirty`).
-2. *Midpoint version:* press **C** — roommate walks to the cup, carries it to the sink, washes it. Record → `sink, clean`.
-3. **R**, let it drink again, then **O** (step out). View switches to the observer cam; "you: out of view". It cleans up **on its own**.
-4. **O** (come home) → banner "While you were away: cup table → sink by roommate", `seen: false` flips to `true` when you look at the sink.
-5. **The hypothesis:** **R**, after the drink press **O** then **P** (cup moved to the desk). State-driven roommate logs *re-plan → cup is now @ desk* and still succeeds.
-   Press **B** (scripted baseline), repeat: it walks to the old table spot, **pickup fails**, "washes" nothing, and its record says `sink, clean` while the scene disagrees → **state record matches scene: NO**.
-6. Click **Run eval ×10** to show the automated test harness (6× speed, CSV in `EvalResults/`).
+## How it works
 
-## What's implemented
-- `WorldState` — per-object record (`object, location, status, moved_by, seen`), updated after every action, persisted to `world_state.json`; tracks home/away and summarizes changes made while you were away.
-- `StateDrivenBrain` — behavior tree (Selector/Sequence/Condition/Action) that reads the world state before each action and re-plans mid-walk if the record changes; retries failed pickups; works out of view.
-- `ScriptedBrain` — baseline: a fixed action list planned at episode start, ignores the world state, logs the scripted effect of each step.
-- `RoommateBody` — NavMeshAgent walking, one-arm reach (stand-in for Two Bone IK), attach-point pickups, collision counting.
-- `PlayerPerception` — `seen` only becomes true when the cup is on screen and not occluded.
-- `EvalRunner` — N randomized layouts (table position/rotation, cup start, roommate start) × both controllers, every other layout with the cup moved while you're away. Metrics: success, failed pickups, collisions, time, state match, re-plans.
+- **World state** (`Core/WorldState.cs`): one record per object (`object, location, status, moved_by, seen`), updated after every action and saved to `world_state.json`. It also tracks whether you're home and what changed while you were away.
+- **State-driven roommate** (`Agents/StateDrivenBrain.cs`): a behavior tree with priorities **Do what you asked › Clean up › Have a drink › Relax**. Before each action it reads the world state, and it re-plans if the record changes mid-action.
+- **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. For typed commands it uses only its own plan (where it last put the cup) and never reads the record.
+- **Commands** (`Agents/RoommateBrain.Commands.cs`): one shared executor for look / point / find / reach / put / bring / clean, so the **only** difference between the two controllers is where they believe things are.
+- **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (24 parse test cases). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
+- **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): NavMesh walking, an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
 
-## Not yet / next (Nov 11 – Dec 5)
-- Rigged humanoid with Animation Rigging **Two Bone IK** (currently a stretched-cylinder arm).
-- Perception-driven world-state updates (today the house model is told when someone moves the cup; next: roommate only learns it by seeing it).
-- Full 30-layout eval + write-up; more objects only if time allows.
+## Evaluation
+
+Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`.
+
+| Eval | Run in Play mode | Run headless (built app) |
+|---|---|---|
+| Cleanup loop (midpoint): 30 layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 30` |
+| Language: parse test set + 16 layouts × 2 controllers, one typed command each, cup moved in half | **Run language eval ×16** | `DigitalRoommate -batchmode -autoeval-commands 16` |
+
+### Results (Dec 14, after the merge)
+
+**Typed commands on the robot** (`EvalResults/dec14_language_eval_16layouts.csv`). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on its own layout with the cup in place and on another layout after someone moved it.
+
+| Controller | Cup moved first? | n | Success | Belief matched scene | Mean aim error |
+|---|---|---|---|---|---|
+| Scripted baseline | no | 8 | **100%** | 100% | 0.0° |
+| Scripted baseline | **yes** | 8 | **0%** | 13% | 63.6° |
+| State-driven | no | 8 | **100%** | 100% | 0.0° |
+| State-driven | **yes** | 8 | **100%** | 100% | 0.0° |
+
+The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 59° off, reaches for an empty spot 5.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
+
+**Parsing** (`EvalResults/dec14_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
+
+**Cleanup loop after the merge** (`EvalResults/dec14_cleanup_eval_30layouts_after_merge.csv`): scripted 100% / **0%** (cup in place / moved), state-driven 100% / **100%**. This is identical to the midpoint and Nov 17 runs, so the merge didn't change the original behavior.
+
+Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Aim error" for look commands is the angle between where the robot aimed and where the cup really is, not a measurement of the rendered head pose.
+
+## Project layout
+
+| Folder | What |
+|---|---|
+| `Assets/Scripts/` | Digital Roommate: `Core/`, `Agents/`, `Player/`, `Eval/`, and `Language/` (the merge) |
+| `Assets/Editor/` | `SceneBuilder.cs` builds the whole apartment from code; `BuildPlayer.cs` builds the macOS app |
+| `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. |
+| `EvalResults/` | CSVs from every eval run |
+| `Capture/` | screenshots and the Nov 17 demo video |
+
+## Next
+
+- **LLM parser:** an `ICommandParser` that calls a cloud LLM and returns the same payload. Score it on `RoommateCommandTestSet` against the keyword parser, then run the language eval with it to fill the 2×2 (keyword vs LLM parser × scripted vs world state).
+- **Perception-driven beliefs:** the roommate learns the cup moved only by seeing it. Today the world state is told directly when someone moves it.
+- Language demo video for the final presentation.
+
+## Credits
+
+- Digital Roommate: Aarya Rajgor
+- Look at That (`Assets/LookAtThat/`): Aarya Rajgor, Dishaben Patel, Faisal Riyaz Sarang
+- No third-party art. Everything is Unity primitives or generated in code. Packages: Unity AI Navigation, Unity Animation Rigging.

@@ -1,7 +1,8 @@
 using UnityEngine;
 
 /// Shared bookkeeping for the two roommate controllers (state-driven BT vs scripted baseline).
-public abstract class RoommateBrain : MonoBehaviour
+/// Typed language commands are handled in RoommateBrain.Commands.cs.
+public abstract partial class RoommateBrain : MonoBehaviour
 {
     public RoommateBody body;
     public Cup cup;
@@ -31,6 +32,7 @@ public abstract class RoommateBrain : MonoBehaviour
         DrinkDone = false; Finished = false; FailedPickups = 0; Replans = 0;
         CleanupRequested = false; StartTime = Time.time; EndTime = -1f; CurrentAction = "start";
         body.Collisions = 0;
+        ClearCommands();
     }
 
     protected void Say(string action) { CurrentAction = action; }

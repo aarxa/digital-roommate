@@ -1,0 +1,336 @@
+using System.Collections.Generic;
+using LookAtThat;
+using UnityEngine;
+
+/// What happened when the roommate carried out one typed command (shown in the HUD, written by the eval).
+public class CommandOutcome
+{
+    public ActionCommand Command;
+    public bool Success;
+    public bool Deferred;              // Clean: handed to the cleanup routine, judged when that finishes
+    public string Detail = "";
+    public float Seconds;
+    public float AimErrorDeg = -1f;    // look / point / find: angle between where it aimed and where the object is
+    public float ReachErrorM = -1f;    // reach: hand to the object
+    public bool BeliefMatched = true;  // was the object where this roommate believed it was?
+    public int FailedPickups, Replans;
+}
+
+/// Language commands for both controllers. The execution steps are shared, so the only difference
+/// between the two roommates is where they believe things are:
+///   state-driven: reads the world-state record, and re-plans if it changes mid-command;
+///   scripted:     uses its own fixed plan (where it last put the cup) and never reads the record.
+public abstract partial class RoommateBrain
+{
+    public const float CommandTimeout = 40f;
+    public const float AimTolerance = 10f;     // degrees
+    public const float ReachTolerance = 0.15f; // metres
+
+    readonly Queue<ActionCommand> _queue = new Queue<ActionCommand>();
+    ActionCommand _cmd;
+    bool _hasCmd, _grabbed;
+    int _phase, _attempts, _fp0, _rp0;
+    float _phaseT, _cmdT0;
+    Vector3 _goal, _dest;
+    string _goalLoc, _destLoc;
+
+    public bool HasCommand => _hasCmd || _queue.Count > 0;
+    public bool CommandRunning => _hasCmd;
+    public CommandOutcome LastOutcome { get; private set; }
+    public int CommandsDone { get; private set; }
+    public event System.Action<CommandOutcome> CommandFinished;
+
+    // ------------------------------------------------------------------ what each controller believes
+    /// Where this roommate believes an object or place is (cup: centre of the cup).
+    protected abstract bool TryBelieve(string id, out Vector3 pos, out string location);
+    /// State-driven re-reads its belief while acting; the script plans once.
+    protected virtual bool RereadsBelief => false;
+    /// The script keeps going after a failed pickup (it never checks); the state-driven roommate retries.
+    protected virtual bool ContinueAfterFailedPickup => false;
+    protected virtual string BelievedCupStatus { get { var r = WS.Get(cup.id); return r != null ? r.status : cup.StatusString; } }
+    /// Called when this roommate itself moved the cup during a command.
+    protected virtual void OnCupMovedByCommand(string location, Vector3 position) { }
+
+    /// Furniture and you: both controllers know where these are.
+    protected bool TryLocateFixed(string id, out Vector3 pos, out string location)
+    {
+        if (id == RoommateKeywordParser.PlayerId && DemoController.I != null)
+        {
+            pos = DemoController.I.player.transform.position + Vector3.up * 1.5f; location = "you"; return true;
+        }
+        var a = Anchor.Get(id);
+        if (a != null) { pos = a.PlacePos; location = id; return true; }
+        pos = default; location = null; return false;
+    }
+
+    /// Ground truth, only used to score the result.
+    bool TryActual(string id, out Vector3 pos, out string location)
+    {
+        if (id == cup.id) { pos = cup.Center; location = cup.ActualLocation; return true; }
+        return TryLocateFixed(id, out pos, out location);
+    }
+
+    // ------------------------------------------------------------------ queue
+    public void Enqueue(IEnumerable<ActionCommand> commands)
+    {
+        foreach (var c in commands)
+        {
+            if (c.Action == ActionType.Reset) { CancelCommands("ok, I stopped"); continue; }
+            _queue.Enqueue(c);
+        }
+    }
+
+    public void CancelCommands(string why)
+    {
+        _queue.Clear();
+        if (_hasCmd) EndCommand(false, why);
+        body.EndReach(); body.SetHandOverride(null); body.SetGaze(null);
+    }
+
+    /// New episode: forget queued commands without reporting them.
+    protected void ClearCommands()
+    {
+        _queue.Clear(); _hasCmd = false;
+        body.SetGaze(null);
+    }
+
+    /// Call every frame while HasCommand. Running until the queue is empty.
+    protected BTStatus TickCommands()
+    {
+        if (!_hasCmd)
+        {
+            if (_queue.Count == 0) return BTStatus.Success;
+            StartCommand(_queue.Dequeue());
+            return BTStatus.Running;
+        }
+        if (Time.time - _cmdT0 > CommandTimeout) { EndCommand(false, "gave up: took too long"); return BTStatus.Running; }
+        _phaseT += Time.deltaTime;
+        StepCommand();
+        return BTStatus.Running;
+    }
+
+    void Next() { _phase++; _phaseT = 0f; }
+
+    void StartCommand(ActionCommand c)
+    {
+        _cmd = c; _hasCmd = true; _phase = 0; _phaseT = 0f; _cmdT0 = Time.time;
+        _grabbed = false; _attempts = 0; _fp0 = FailedPickups; _rp0 = Replans;
+        body.Stop(); body.EndReach(); body.SetHandOverride(null); body.SetGaze(null);
+        WS.AddLog($"roommate: on it {c.ToJson()}");
+
+        switch (c.Action)
+        {
+            case ActionType.Clean:
+                if (c.Target != cup.id) { EndCommand(false, $"I can only wash the cup"); return; }
+                if (BelievedCupStatus == "clean") { EndCommand(!cup.dirty, "your cup is already clean"); return; }
+                CleanupRequested = true;
+                EndCommand(false, "ok, I'll clean up the cup", deferred: true);
+                return;
+
+            case ActionType.Put:
+            case ActionType.Bring:
+                if (c.Target != cup.id) { EndCommand(false, $"I can only carry the cup"); return; }
+                if (!ResolveDestination(c)) { EndCommand(false, $"I don't know where {Pretty(c.Destination)} is"); return; }
+                if (body.Held == cup) { _grabbed = true; _phase = 2; }
+                else if (!Believe()) { EndCommand(false, "I don't know where the cup is"); return; }
+                Say($"{(c.Action == ActionType.Bring ? "bring" : "put")} the cup → {Pretty(_destLoc)}");
+                if (_phase == 0) body.MoveTo(_goal);
+                else body.MoveTo(_dest);
+                return;
+
+            default:
+                if (!Believe()) { EndCommand(false, $"I don't know where the {Pretty(c.Target)} is"); return; }
+                Say($"{c.Action.ToString().ToLowerInvariant()} {(c.Action == ActionType.Find ? "your" : "at the")} {Pretty(c.Target)}");
+                if (c.Action == ActionType.Reach) body.MoveTo(_goal);
+                return;
+        }
+    }
+
+    bool Believe() => TryBelieve(_cmd.Target, out _goal, out _goalLoc);
+
+    /// State-driven: if the record changed since we started, aim at the new place (counts as a re-plan).
+    void Refresh(bool walking)
+    {
+        if (!RereadsBelief) return;
+        if (!TryBelieve(_cmd.Target, out var p, out var loc)) return;
+        if ((p - _goal).sqrMagnitude < 0.04f) return;
+        _goal = p; _goalLoc = loc; Replans++;
+        WS.AddLog($"roommate: re-plan → {Pretty(_cmd.Target)} is now @ {Pretty(loc)}");
+        if (walking) body.MoveTo(_goal);
+    }
+
+    bool ResolveDestination(ActionCommand c)
+    {
+        string id = c.Destination;
+        if (id == RoommateKeywordParser.PlayerId)
+        {
+            // bring: the surface closest to you (not the couch seat)
+            var you = DemoController.I.player.transform.position;
+            float best = float.MaxValue; Anchor pick = null;
+            foreach (var a in Anchor.All)
+            {
+                if (a.id == "couch") continue;
+                float d = Vector2.Distance(new Vector2(a.PlacePos.x, a.PlacePos.z), new Vector2(you.x, you.z));
+                if (d < best) { best = d; pick = a; }
+            }
+            if (pick == null) return false;
+            id = pick.id;
+        }
+        var anchor = Anchor.Get(id);
+        if (anchor == null) return false;
+        _dest = anchor.PlacePos; _destLoc = id;
+        return true;
+    }
+
+    void StepCommand()
+    {
+        switch (_cmd.Action)
+        {
+            case ActionType.Look: StepLook(); break;
+            case ActionType.Point:
+            case ActionType.Find: StepPoint(); break;
+            case ActionType.Reach: StepReach(); break;
+            case ActionType.Put:
+            case ActionType.Bring: StepCarry(); break;
+            default: EndCommand(false, "I can't do that yet"); break;
+        }
+    }
+
+    void StepLook()
+    {
+        Refresh(false);
+        body.SetGaze(_goal);
+        if (_phase == 0) { if (body.TurnTowards(_goal) || _phaseT > 2f) Next(); return; }
+        if (_phaseT < 1.2f) return;
+        TryActual(_cmd.Target, out var actual, out var actualLoc);
+        float err = Vector3.Angle(_goal - body.EyePosition, actual - body.EyePosition);
+        var o = Outcome(err < AimTolerance);
+        o.AimErrorDeg = err; o.BeliefMatched = actualLoc == _goalLoc;
+        Report(o, err < AimTolerance ? $"looked at the {Pretty(_cmd.Target)}" : $"looked at the wrong spot ({err:0}° off)");
+    }
+
+    void StepPoint()
+    {
+        Refresh(false);
+        body.SetGaze(_goal);
+        if (_phase == 0) { if (body.TurnTowards(_goal) || _phaseT > 2f) Next(); return; }
+
+        var s = body.shoulder.position;
+        body.SetHandOverride(s + (_goal - s).normalized * body.armLength * 0.95f);
+        if (_phaseT < 1.4f) return;
+
+        TryActual(_cmd.Target, out var actual, out var actualLoc);
+        float err = Vector3.Angle(body.hand.position - s, actual - s);
+        bool matched = actualLoc == _goalLoc;
+        bool ok = err < AimTolerance && (_cmd.Action != ActionType.Find || matched);
+        var o = Outcome(ok);
+        o.AimErrorDeg = err; o.BeliefMatched = matched;
+        string msg = _cmd.Action == ActionType.Find
+            ? (ok ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : $"I said {At(_goalLoc)}, but it is {At(actualLoc)}")
+            : (ok ? $"pointed at the {Pretty(_cmd.Target)}" : $"pointed at the wrong spot ({err:0}° off)");
+        Report(o, msg);
+    }
+
+    void StepReach()
+    {
+        if (_phase == 0) { Refresh(true); if (body.Arrived) { body.StartReach(_goal); Next(); } return; }
+        if (!body.ReachDone && _phaseT < 3f) return;
+        TryActual(_cmd.Target, out var actual, out var actualLoc);
+        float err = Vector3.Distance(body.hand.position, actual);
+        var o = Outcome(err < ReachTolerance);
+        o.ReachErrorM = err; o.BeliefMatched = actualLoc == _goalLoc;
+        Report(o, err < ReachTolerance ? $"reached the {Pretty(_cmd.Target)}" : $"reached for an empty spot ({err:0.00} m off)");
+    }
+
+    void StepCarry()
+    {
+        switch (_phase)
+        {
+            case 0: // walk to where it believes the cup is
+                Refresh(true);
+                if (body.Arrived) { body.StartReach(_goal); Next(); }
+                return;
+
+            case 1: // pick it up
+                if (!body.ReachDone && _phaseT < 3f) return;
+                body.EndReach();
+                if (body.TryGrab(cup))
+                {
+                    _grabbed = true;
+                    WS.Set(cup.id, "hand", cup.StatusString, "roommate", cup.transform.position);
+                    OnCupMovedByCommand("hand", cup.transform.position);
+                }
+                else
+                {
+                    FailedPickups++;
+                    WS.AddLog("roommate: pickup failed");
+                    if (ContinueAfterFailedPickup)
+                    {
+                        WS.Set(cup.id, "hand", BelievedCupStatus, "roommate", body.hand.position); // scripted effect
+                        OnCupMovedByCommand("hand", body.hand.position);
+                    }
+                    else if (RereadsBelief && ++_attempts <= 2 && Believe())
+                    {
+                        _phase = 0; _phaseT = 0f; body.MoveTo(_goal); // look again where the record says
+                        return;
+                    }
+                    else { Report(Outcome(false), "couldn't find the cup to pick up"); return; }
+                }
+                body.MoveTo(_dest); Next();
+                return;
+
+            case 2: // carry it over
+                if (body.Arrived) { body.StartReach(Up(_dest, 0.12f)); Next(); }
+                return;
+
+            case 3: // set it down
+                if (!body.ReachDone && _phaseT < 3f) return;
+                body.EndReach();
+                bool holding = body.Held == cup;
+                if (holding) body.Place(_dest);
+                WS.Set(cup.id, _destLoc, holding ? cup.StatusString : BelievedCupStatus, "roommate", _dest);
+                OnCupMovedByCommand(_destLoc, _dest);
+                bool ok = _grabbed && cup.ActualLocation == _destLoc;
+                var o = Outcome(ok);
+                o.BeliefMatched = _grabbed;
+                string did = _cmd.Action == ActionType.Bring ? $"brought your cup to the {Pretty(_destLoc)}" : $"put the cup {At(_destLoc)}";
+                Report(o, ok ? did : $"thinks it {did}, but it never picked the cup up");
+                return;
+        }
+    }
+
+    CommandOutcome Outcome(bool success) => new CommandOutcome
+    {
+        Command = _cmd, Success = success, Seconds = Time.time - _cmdT0,
+        FailedPickups = FailedPickups - _fp0, Replans = Replans - _rp0,
+    };
+
+    void Report(CommandOutcome o, string detail)
+    {
+        o.Detail = detail;
+        Publish(o);
+    }
+
+    void EndCommand(bool success, string detail, bool deferred = false)
+    {
+        var o = Outcome(success);
+        o.Deferred = deferred; o.Detail = detail;
+        Publish(o);
+    }
+
+    void Publish(CommandOutcome o)
+    {
+        _hasCmd = false;
+        body.EndReach(); body.SetHandOverride(null); body.SetGaze(null);
+        LastOutcome = o; CommandsDone++;
+        Say(o.Detail);
+        WS.AddLog($"roommate: {o.Detail}");
+        CommandFinished?.Invoke(o);
+    }
+
+    static string Pretty(string id) => RoommateKeywordParser.Pretty(id);
+
+    /// "in the sink", "on the desk", "in my hand", "on the floor".
+    static string At(string loc) =>
+        loc == "hand" ? "in my hand" : loc == "sink" ? "in the sink" : $"on the {Pretty(loc)}";
+}
