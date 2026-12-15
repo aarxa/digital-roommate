@@ -10,7 +10,9 @@ public class CommandOutcome
     public bool Deferred;              // Clean: handed to the cleanup routine, judged when that finishes
     public string Detail = "";
     public float Seconds;
-    public float AimErrorDeg = -1f;    // look / point / find: angle between where it aimed and where the object is
+    public float AimErrorDeg = -1f;    // look / point / find: INTENDED aim error, between where it meant to aim (its belief) and the object
+    public float GazeErrorDeg = -1f;   // look / point / find: ACTUAL gaze error, the head's forward direction (settled) vs. head → object
+    public float PointErrorDeg = -1f;  // point / find: ACTUAL pointing error, the shoulder → hand ray vs. shoulder → object
     public float ReachErrorM = -1f;    // reach: hand to the object
     public bool BeliefMatched = true;  // was the object where this roommate believed it was?
     public int FailedPickups, Replans;
@@ -212,7 +214,7 @@ public abstract partial class RoommateBrain
         TryActual(_cmd.Target, out var actual, out var actualLoc);
         float err = Vector3.Angle(_goal - body.EyePosition, actual - body.EyePosition);
         var o = Outcome(err < AimTolerance);
-        o.AimErrorDeg = err; o.BeliefMatched = actualLoc == _goalLoc;
+        o.AimErrorDeg = err; o.GazeErrorDeg = GazeError(actual); o.BeliefMatched = actualLoc == _goalLoc;
         Report(o, err < AimTolerance ? $"looked at the {Pretty(_cmd.Target)}" : $"looked at the wrong spot ({err:0}° off)",
                $"that's the {Pretty(_cmd.Target)}");
     }
@@ -228,11 +230,12 @@ public abstract partial class RoommateBrain
         if (_phaseT < 1.4f) return;
 
         TryActual(_cmd.Target, out var actual, out var actualLoc);
-        float err = Vector3.Angle(body.hand.position - s, actual - s);
+        float err = Vector3.Angle(body.hand.position - s, actual - s);   // where the arm really points (decides success, as before)
         bool matched = actualLoc == _goalLoc;
         bool ok = err < AimTolerance && (_cmd.Action != ActionType.Find || matched);
         var o = Outcome(ok);
-        o.AimErrorDeg = err; o.BeliefMatched = matched;
+        o.AimErrorDeg = Vector3.Angle(_goal - s, actual - s);           // where it meant to point
+        o.PointErrorDeg = err; o.GazeErrorDeg = GazeError(actual); o.BeliefMatched = matched;
         string msg = _cmd.Action == ActionType.Find
             ? (ok ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : $"I said {At(_goalLoc)}, but it is {At(actualLoc)}")
             : (ok ? $"pointed at the {Pretty(_cmd.Target)}" : $"pointed at the wrong spot ({err:0}° off)");
@@ -307,6 +310,15 @@ public abstract partial class RoommateBrain
                 Report(o, ok ? did : $"thinks it {did}, but it never picked the cup up", $"done, I {did}");
                 return;
         }
+    }
+
+    /// Where the head really faces vs. the object (issue #10). The rig limits the neck (±55° yaw, -10°..35° pitch)
+    /// and smooths it with a 0.125 s time constant; this is read at the end of the 1.2 s / 1.4 s hold, so it has
+    /// settled. -1 if the robot has no head.
+    float GazeError(Vector3 actual)
+    {
+        if (body.head == null) return -1f;
+        return Vector3.Angle(body.head.forward, actual - body.head.position);
     }
 
     CommandOutcome Outcome(bool success) => new CommandOutcome

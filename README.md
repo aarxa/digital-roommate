@@ -85,7 +85,7 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 
 ## Evaluation
 
-Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`. The language eval parses each command once, before the robot runs, and gives both controllers that same payload. Add `-parser llm` to any headless language run to use the LLM parser; file names say which parser ran (`parse_eval_llm_…`, `commands_eval_keyword_…`).
+Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`. The language eval parses each command once, before the robot runs, and gives both controllers that same payload. Add `-parser llm` to any headless language run to use the LLM parser; file names say which parser ran (`parse_eval_llm_…`, `commands_eval_keyword_…`). Each language row has the intended aim error (`aim_err_deg`: where the robot meant to look or point vs. the real object) and where its head and arm really point once settled (`actual_gaze_err_deg`, `actual_point_err_deg`).
 
 | Eval | Run in Play mode | Run headless (built app) |
 |---|---|---|
@@ -95,22 +95,24 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 
 ### Results (Dec 14, after the merge)
 
-**Typed commands on the robot** (`EvalResults/dec14_language_eval_80layouts.csv`, 80 layouts). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on 5 layouts with the cup in place and 5 layouts after someone moved it.
+**Typed commands on the robot** (`EvalResults/dec14_language_eval_80layouts.csv`, 80 layouts; rerun with the head and arm measurements as `dec14_language_eval_80layouts_actual_aim.csv`, same outcomes row for row). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on 5 layouts with the cup in place and 5 layouts after someone moved it.
 
-| Controller | Cup moved first? | n | Success | Belief matched scene | Mean aim error |
-|---|---|---|---|---|---|
-| Scripted baseline | no | 40 | **100%** | 100% | 0.0° |
-| Scripted baseline | **yes** | 40 | **0%** | 12% | 61.3° |
-| State-driven | no | 40 | **100%** | 100% | 0.0° |
-| State-driven | **yes** | 40 | **100%** | 100% | 0.0° |
+| Controller | Cup moved first? | n | Success | Belief matched scene | Intended aim error | Head (actual gaze) error |
+|---|---|---|---|---|---|---|
+| Scripted baseline | no | 40 | **100%** | 100% | 0.0° | 0.0° |
+| Scripted baseline | **yes** | 40 | **0%** | 12% | 61.3° | 61.3° |
+| State-driven | no | 40 | **100%** | 100% | 0.0° | 0.0° |
+| State-driven | **yes** | 40 | **100%** | 100% | 0.0° | 4.4° |
 
 The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 16–86° off, reaches for an empty spot 4.2–9.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
+
+**Where the head and arm really point** (#10, same run). Aim and head errors are means over the look, point and find rows (15 per cell), measured after the 1.2–1.4 s hold, once the head has settled. The arm's real pointing direction (shoulder → hand) was within 0.1° of where the robot meant to point in every point and find row, for both controllers. The head is the exception. In 4 of the 5 state-driven "where's my cup?" rows after a move, the cup sat on the low coffee table. The head can tilt only 35° down (`RobotRig.cs`), so from its 1.62 m height it can't look straight at a cup on that table from closer than about 1.6 m. The arm pointed straight at the cup, but the head stayed 12.6–14.1° off. One "look at the cup" row was 12.4° off. The intended aim error is 0.0° in all of them. Success still uses the intended aim for look and the arm for point and find. Judged by the real head direction with the same 10° tolerance, the state-driven roommate's "look at the cup" would pass 4/5 after a move instead of 5/5. The scripted roommate's head error (61.3°) equals its aim error: its head faces exactly where it wrongly believes the cup is.
 
 **Parsing** (`EvalResults/dec14_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
 
 **Cleanup loop after the merge** (`EvalResults/dec14_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell): scripted 100% / **0%** (cup in place / moved), state-driven 100% / **100%**. The 30-layout run right after the merge (`dec14_cleanup_eval_30layouts_after_merge.csv`) and the midpoint and Nov 17 runs give the same result, so the merge didn't change the original behavior.
 
-Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Aim error" for look commands is the angle between where the robot aimed and where the cup really is, not a measurement of the rendered head pose.
+Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Intended aim error" is the angle between where the robot meant to aim and where the cup really is. The head and arm errors are measured on the rendered pose.
 
 ## Project layout
 
