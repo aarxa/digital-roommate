@@ -79,25 +79,25 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 
 | Eval | Run in Play mode | Run headless (built app) |
 |---|---|---|
-| Cleanup loop (midpoint): 30 layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 30` |
-| Language: parse test set + 16 layouts × 2 controllers, one typed command each, cup moved in half | **Run language eval ×16** | `DigitalRoommate -batchmode -autoeval-commands 16` |
+| Cleanup loop: N layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 100` |
+| Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half | **Run language eval ×16** | `DigitalRoommate -batchmode -autoeval-commands 80` |
 
 ### Results (Dec 14, after the merge)
 
-**Typed commands on the robot** (`EvalResults/dec14_language_eval_16layouts.csv`). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on its own layout with the cup in place and on another layout after someone moved it.
+**Typed commands on the robot** (`EvalResults/dec14_language_eval_80layouts.csv`, 80 layouts). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on 5 layouts with the cup in place and 5 layouts after someone moved it.
 
 | Controller | Cup moved first? | n | Success | Belief matched scene | Mean aim error |
 |---|---|---|---|---|---|
-| Scripted baseline | no | 8 | **100%** | 100% | 0.0° |
-| Scripted baseline | **yes** | 8 | **0%** | 13% | 63.6° |
-| State-driven | no | 8 | **100%** | 100% | 0.0° |
-| State-driven | **yes** | 8 | **100%** | 100% | 0.0° |
+| Scripted baseline | no | 40 | **100%** | 100% | 0.0° |
+| Scripted baseline | **yes** | 40 | **0%** | 12% | 61.3° |
+| State-driven | no | 40 | **100%** | 100% | 0.0° |
+| State-driven | **yes** | 40 | **100%** | 100% | 0.0° |
 
-The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 59° off, reaches for an empty spot 5.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
+The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 16–86° off, reaches for an empty spot 4.2–9.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
 
 **Parsing** (`EvalResults/dec14_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
 
-**Cleanup loop after the merge** (`EvalResults/dec14_cleanup_eval_30layouts_after_merge.csv`): scripted 100% / **0%** (cup in place / moved), state-driven 100% / **100%**. This is identical to the midpoint and Nov 17 runs, so the merge didn't change the original behavior.
+**Cleanup loop after the merge** (`EvalResults/dec14_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell): scripted 100% / **0%** (cup in place / moved), state-driven 100% / **100%**. The 30-layout run right after the merge (`dec14_cleanup_eval_30layouts_after_merge.csv`) and the midpoint and Nov 17 runs give the same result, so the merge didn't change the original behavior.
 
 Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Aim error" for look commands is the angle between where the robot aimed and where the cup really is, not a measurement of the rendered head pose.
 
