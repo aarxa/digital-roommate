@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,12 +13,18 @@ using UnityEngine;
 ///   2. N randomized layouts × {scripted baseline, state-driven}: the roommate drinks and leaves the cup,
 ///      on every other layout someone else moves it, then you type a command. Same layouts, same
 ///      commands, same moves for both controllers. Writes two CSVs to EvalResults/.
-/// Headless: DigitalRoommate -batchmode -autoeval-commands 16
+/// Each command is parsed once, before the robot runs, and both controllers get that same payload: with the
+/// LLM parser a different reply can't be what separates them, and the network round trip doesn't use up
+/// episode time. During an eval the LLM parser never falls back to keywords, so its scores are its own.
+/// Headless: DigitalRoommate -batchmode -autoeval-commands 16 [-parser llm]
+///           DigitalRoommate -batchmode -autoeval-parse [-parser llm]     (parse test set only, no robot)
 public class CommandEvalRunner : MonoBehaviour
 {
     public RoommateConsole console;
     public float timeScale = 6f;
     public float episodeTimeout = 150f;
+    /// Longest wait for one parse, in real seconds, before it counts as "no reply".
+    public float parseTimeout = 90f;
     [HideInInspector] public bool quitWhenDone;
 
     public static readonly string[] Commands =
@@ -34,8 +41,8 @@ public class CommandEvalRunner : MonoBehaviour
 
     public class Result
     {
-        public int trial, seed; public string agent, command, payload; public bool parsed, moved, success, beliefMatched;
-        public float aimErr = -1, reachErr = -1, time; public int failedPickups, replans; public string detail;
+        public int trial, seed; public string agent, command, payload, parser; public bool parsed, moved, success, beliefMatched;
+        public float aimErr = -1, reachErr = -1, time; public double parseMs; public int failedPickups, replans; public string detail;
     }
 
     public class ParseRow { public string id, category, text, parser, payload; public bool correct; public double ms; }
@@ -43,15 +50,21 @@ public class CommandEvalRunner : MonoBehaviour
     public readonly List<Result> Results = new List<Result>();
     public readonly List<ParseRow> ParseRows = new List<ParseRow>();
     public bool Running { get; private set; }
+    /// The current (or last) run was the parse test set alone, without the robot.
+    public bool ParseOnly { get; private set; }
     public int Done { get; private set; }
     public int Total { get; private set; }
     public string LastCsv { get; private set; }
 
     Coroutine _co;
+    bool _llmHeld, _savedFallback, _settingsHeld, _prevAuto, _prevBase;
 
     void Awake() { if (!console) console = GetComponent<RoommateConsole>(); }
 
     public void Run(int layouts) { if (!Running) _co = StartCoroutine(RunCo(layouts)); }
+
+    /// The parse test set on the active parser, without the robot (HUD button / -autoeval-parse).
+    public void RunParseOnly() { if (!Running) _co = StartCoroutine(ParseOnlyCo()); }
 
     public void Stop()
     {
@@ -59,11 +72,30 @@ public class CommandEvalRunner : MonoBehaviour
         Finish();
     }
 
+    public void Clear() { Results.Clear(); ParseRows.Clear(); }
+
+    void Begin(bool parseOnly, int total)
+    {
+        Running = true; ParseOnly = parseOnly; Done = 0; Total = total;
+        Clear();
+        DemoController.I.EvalRunning = true;
+        console.CancelPending();
+        console.RegisterTargets();
+        if (console.Llm != null)
+        {
+            _savedFallback = console.Llm.fallbackToKeyword; _llmHeld = true;
+            console.Llm.fallbackToKeyword = false;
+        }
+    }
+
     void Finish()
     {
         Running = false;
+        if (_llmHeld) { console.Llm.fallbackToKeyword = _savedFallback; _llmHeld = false; }
         var dc = DemoController.I;
         dc.EvalRunning = false;
+        if (ParseOnly) return;   // the robot wasn't touched
+        if (_settingsHeld) { dc.autonomousCleanup = _prevAuto; dc.useBaseline = _prevBase; _settingsHeld = false; }
         Time.timeScale = 1f;
         WorldState.I.QuietLog = false;
         dc.ComeHome();
@@ -71,34 +103,67 @@ public class CommandEvalRunner : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ 1. parse accuracy
-    public void RunParseSet()
+    IEnumerator ParseOnlyCo()
     {
-        ParseRows.Clear();
+        Begin(true, RoommateCommandTestSet.Cases.Length);
+        yield return ParseSetCo();
+        WriteParseCsv(Stamp());
+        Debug.Log($"[CommandEval] wrote {LastCsv}\n{Summary()}");
+        Finish();
+        if (quitWhenDone) Application.Quit();
+    }
+
+    IEnumerator ParseSetCo()
+    {
+        var parser = console.Parser;
         foreach (var tc in RoommateCommandTestSet.Cases)
         {
             ParseResult r = null;
-            console.Parser.Parse(tc.Text, SceneTarget.All, x => r = x);
+            yield return ParseOne(parser, tc.Text, x => r = x);
             ParseRows.Add(new ParseRow
             {
-                id = tc.Id, category = tc.Category, text = tc.Text, parser = console.Parser.Name,
-                payload = r == null ? "" : (r.Commands.Count > 0 ? r.ToJson() : "") + (r.Errors.Count > 0 ? " ERR " + r.Errors[0] : ""),
-                correct = RoommateCommandTestSet.Matches(tc, r), ms = r != null ? r.ParseMilliseconds : 0,
+                id = tc.Id, category = tc.Category, text = tc.Text, parser = parser.Name,
+                payload = (r.Commands.Count > 0 ? r.ToJson() : "") + (r.Errors.Count > 0 ? " ERR " + r.Errors[0] : ""),
+                correct = RoommateCommandTestSet.Matches(tc, r), ms = r.ParseMilliseconds,
             });
+            if (ParseOnly) Done++;
         }
+    }
+
+    /// One parse, waiting for its callback: the keyword parser answers at once, the LLM after a round trip.
+    IEnumerator ParseOne(ICommandParser parser, string text, System.Action<ParseResult> done)
+    {
+        ParseResult r = null;
+        parser.Parse(text, SceneTarget.All, x => r = x);
+        float t0 = Time.realtimeSinceStartup;
+        while (r == null && Time.realtimeSinceStartup - t0 < parseTimeout) yield return null;
+        if (r == null)
+        {
+            r = new ParseResult { Input = text, ParserName = parser.Name, ParseMilliseconds = parseTimeout * 1000.0 };
+            r.Errors.Add("no reply from the parser");
+        }
+        done(r);
     }
 
     // ------------------------------------------------------------------ 2. commands on the robot
     IEnumerator RunCo(int layouts)
     {
         var dc = DemoController.I;
-        Running = true; dc.EvalRunning = true;
-        Results.Clear(); Done = 0; Total = layouts * 2;
-        bool prevAuto = dc.autonomousCleanup, prevBase = dc.useBaseline;
+        Begin(false, layouts * 2);
+        _prevAuto = dc.autonomousCleanup; _prevBase = dc.useBaseline; _settingsHeld = true;
         dc.autonomousCleanup = false;   // only typed commands trigger work
         WorldState.I.QuietLog = true;
 
-        console.RegisterTargets();
-        RunParseSet();
+        yield return ParseSetCo();
+
+        // every command is parsed once, up front; both controllers get the same payload
+        var payloads = new Dictionary<string, ParseResult>();
+        for (int i = 0; i < layouts; i++)
+        {
+            string text = Commands[(i / 2) % Commands.Length];
+            if (!payloads.ContainsKey(text)) yield return ParseOne(console.Parser, text, r => payloads[text] = r);
+        }
+        string parserName = console.Parser.Name;
         Time.timeScale = timeScale;
 
         for (int i = 0; i < layouts; i++)
@@ -106,6 +171,7 @@ public class CommandEvalRunner : MonoBehaviour
             int seed = 2000 + i;
             bool perturb = i % 2 == 1;
             string text = Commands[(i / 2) % Commands.Length];
+            var parsed = payloads[text];
             for (int a = 0; a < 2; a++)
             {
                 dc.useBaseline = a == 0;
@@ -124,8 +190,9 @@ public class CommandEvalRunner : MonoBehaviour
 
                 int before = brain.CommandsDone;
                 float tc = Time.time;
-                var parsed = console.Submit(text);
-                bool ok = parsed != null && parsed.Success;
+                WorldState.I.AddLog($"you: “{text}”");
+                console.Apply(text, parsed);
+                bool ok = parsed.Success;
                 while (ok && brain.CommandsDone == before && Time.time - t0 < episodeTimeout) yield return null;
 
                 var o = brain.CommandsDone > before ? brain.LastOutcome : null;
@@ -139,45 +206,60 @@ public class CommandEvalRunner : MonoBehaviour
                 Results.Add(new Result
                 {
                     trial = i, seed = seed, agent = a == 0 ? "scripted" : "state_driven", command = text,
-                    payload = parsed != null ? parsed.ToJson() : "", parsed = ok, moved = moved, success = success,
+                    payload = parsed.ToJson(), parsed = ok, moved = moved, success = success,
                     beliefMatched = o == null || o.BeliefMatched,
                     aimErr = o != null ? o.AimErrorDeg : -1, reachErr = o != null ? o.ReachErrorM : -1,
                     failedPickups = o != null ? o.FailedPickups : 0, replans = o != null ? o.Replans : 0,
                     time = Time.time - tc, detail = o != null ? o.Detail : (ok ? "timed out" : "parse failed"),
+                    parser = parserName, parseMs = parsed.ParseMilliseconds,
                 });
                 Done++;
             }
         }
 
         WriteCsv();
-        dc.autonomousCleanup = prevAuto; dc.useBaseline = prevBase;
         Finish();
         if (quitWhenDone) Application.Quit();
     }
 
     void WriteCsv()
     {
-        string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "EvalResults"));
-        Directory.CreateDirectory(dir);
-        string stamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
-
-        var sb = new StringBuilder("trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail\n");
+        string stamp = Stamp();
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder("trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail,parser,parse_ms\n");
         foreach (var r in Results)
             sb.AppendLine($"{r.trial},{r.seed},{r.agent},{Q(r.command)},{Q(r.payload)},{r.parsed},{r.moved},{r.success}," +
                           $"{(r.aimErr >= 0 ? r.aimErr.ToString("0.0") : "")},{(r.reachErr >= 0 ? r.reachErr.ToString("0.000") : "")}," +
-                          $"{r.beliefMatched},{r.failedPickups},{r.replans},{r.time:0.00},{Q(r.detail)}");
-        LastCsv = Path.Combine(dir, $"commands_eval_{stamp}.csv");
+                          $"{r.beliefMatched},{r.failedPickups},{r.replans},{r.time:0.00},{Q(r.detail)}," +
+                          $"{Q(r.parser)},{r.parseMs.ToString("0.0", inv)}");
+        LastCsv = Path.Combine(Dir(), $"commands_eval_{Tag()}_{stamp}.csv");
         File.WriteAllText(LastCsv, sb.ToString());
-
-        var ps = new StringBuilder("id,category,text,parser,correct,parse_ms,payload\n");
-        foreach (var p in ParseRows)
-            ps.AppendLine($"{p.id},{p.category},{Q(p.text)},{Q(p.parser)},{p.correct},{p.ms:0.000},{Q(p.payload)}");
-        File.WriteAllText(Path.Combine(dir, $"parse_eval_{stamp}.csv"), ps.ToString());
-
+        WriteParseCsv(stamp);
         Debug.Log($"[CommandEval] wrote {LastCsv}\n{Summary()}");
     }
 
+    void WriteParseCsv(string stamp)
+    {
+        var ps = new StringBuilder("id,category,text,parser,correct,parse_ms,payload\n");
+        foreach (var p in ParseRows)
+            ps.AppendLine($"{p.id},{p.category},{Q(p.text)},{Q(p.parser)},{p.correct},{p.ms:0.000},{Q(p.payload)}");
+        string path = Path.Combine(Dir(), $"parse_eval_{Tag()}_{stamp}.csv");
+        File.WriteAllText(path, ps.ToString());
+        if (ParseOnly) LastCsv = path;
+    }
+
+    string Tag() => console.UsingLlm ? "llm" : "keyword";
+    static string Stamp() => System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
+
+    static string Dir()
+    {
+        string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "EvalResults"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     static string Q(string s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
+    static string Ms(double v) => v >= 100 ? $"{v:0} ms" : v >= 1 ? $"{v:0.0} ms" : $"{v:0.000} ms";
 
     public string Summary()
     {
@@ -190,6 +272,7 @@ public class CommandEvalRunner : MonoBehaviour
                 var g = ParseRows.Where(p => p.category == cat).ToList();
                 if (g.Count > 0) sb.Append($"{cat} {g.Count(p => p.correct)}/{g.Count}  ");
             }
+            sb.Append($"mean {Ms(ParseRows.Average(p => p.ms))}");
             sb.AppendLine();
         }
         if (Results.Count == 0) return sb.ToString();
