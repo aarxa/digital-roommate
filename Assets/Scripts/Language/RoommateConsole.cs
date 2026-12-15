@@ -153,12 +153,14 @@ public class RoommateConsole : MonoBehaviour
         Register(dc.player.gameObject, RoommateKeywordParser.PlayerId);
     }
 
-    static void Register(GameObject go, string id)
+    /// Public so the EditMode parser tests build targets with the same words as the apartment.
+    public static SceneTarget Register(GameObject go, string id)
     {
-        var t = go.GetComponent<SceneTarget>() ?? go.AddComponent<SceneTarget>();
+        if (!go.TryGetComponent(out SceneTarget t)) t = go.AddComponent<SceneTarget>();
         t.id = id;
         var w = Words.TryGetValue(id, out var v) ? v : ("", id);
         t.colorWord = w.Item1; t.shapeWord = w.Item2;
+        return t;
     }
 
     /// Parse a line and hand the commands to the active roommate. onParsed gets the result: at once from the

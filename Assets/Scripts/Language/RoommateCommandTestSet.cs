@@ -42,6 +42,29 @@ public static class RoommateCommandTestSet
         C("RA04", Ambiguous, "where's the thing you were drinking from?", Do(ActionType.Find, "cup")),
         C("RA05", Ambiguous, "look at the cup then point at the desk", Do(ActionType.Look, "cup"), Do(ActionType.Point, "desk")),
         C("RA06", Ambiguous, "could you put my coffee away", Move(ActionType.Put, "cup", "sink")),
+
+        // Added for #8. RC/RP/RA01-24 above are unchanged, so earlier results still compare on that subset.
+        C("RP09", Paraphrase, "hand me my mug", Move(ActionType.Bring, "cup", You)),
+        C("RP10", Paraphrase, "where did my cup go", Do(ActionType.Find, "cup")),
+        C("RP11", Paraphrase, "give me my cup", Move(ActionType.Bring, "cup", You)),
+        C("RP12", Paraphrase, "pass me the mug", Move(ActionType.Bring, "cup", You)),
+        C("RP13", Paraphrase, "please take the cup to the sink", Move(ActionType.Put, "cup", "sink")),
+        C("RP14", Paraphrase, "leave the cup on the kitchen counter", Move(ActionType.Put, "cup", "counter")),
+        C("RP15", Paraphrase, "set my mug down on the desk", Move(ActionType.Put, "cup", "desk")),
+        C("RP16", Paraphrase, "rinse out my cup", Do(ActionType.Clean, "cup")),
+        C("RP17", Paraphrase, "check where my cup is", Do(ActionType.Find, "cup")),
+        C("RP18", Paraphrase, "glance at the coffee table", Do(ActionType.Look, "coffee_table")),
+        C("RP19", Paraphrase, "bring my cup over here", Move(ActionType.Bring, "cup", You)),
+        C("RP20", Paraphrase, "bring me my cup, please", Move(ActionType.Bring, "cup", You)),
+        C("RP21", Paraphrase, "look at the cup on the desk", Do(ActionType.Look, "cup")),
+        C("RP22", Paraphrase, "bring me the cup on the coffee table", Move(ActionType.Bring, "cup", You)),
+
+        C("RA07", Ambiguous, "could you put that in the sink", Move(ActionType.Put, "cup", "sink")),
+        C("RA08", Ambiguous, "put it back on the desk", Move(ActionType.Put, "cup", "desk")),
+        C("RA09", Ambiguous, "take that over to the dining table", Move(ActionType.Put, "cup", "table")),
+        C("RA10", Ambiguous, "i'm thirsty, bring it here", Move(ActionType.Bring, "cup", You)),
+        C("RA11", Ambiguous, "wash the thing you left out", Do(ActionType.Clean, "cup")),
+        C("RA12", Ambiguous, "where did you leave it?", Do(ActionType.Find, "cup")),
     };
 
     /// Same actions, targets and destinations, in the same order.
