@@ -44,6 +44,10 @@ public class RoommateConsole : MonoBehaviour
     string _input = "";
     int _recall = -1;
     bool _focusNext;
+    /// How each request of the last line went, per robot, so a two-request line shows both results.
+    readonly List<(RoommateBrain who, CommandOutcome o)> _outcomes = new List<(RoommateBrain, CommandOutcome)>();
+    (string head, string json, float width) _fitKey;
+    string _fitLine;
 
     /// The words the parser can use for each thing in the apartment: id → (colour/adjective, shape/noun).
     static readonly Dictionary<string, (string color, string shape)> Words = new Dictionary<string, (string, string)>
@@ -103,8 +107,11 @@ public class RoommateConsole : MonoBehaviour
     {
         RegisterTargets();
         // No -parser flag and no API key: use the local model if Ollama is running and has it.
-        if (Parser == Keyword && Arg("-parser") == null && !Application.isBatchMode)
+        if (Parser == Keyword && Arg("-parser") == null && !Application.isBatchMode && OllamaListening())
             Local.Probe(() => { if (Parser == Keyword && Local.ServerUp == true && Local.ModelReady == true) UseParser(Local); });
+
+        foreach (var b in new RoommateBrain[] { dc.stateDriven, dc.scripted })
+            if (b != null) { var who = b; who.CommandFinished += o => Note(who, o); }
 
         var lines = new List<string>();
         var args = System.Environment.GetCommandLineArgs();
@@ -207,6 +214,7 @@ public class RoommateConsole : MonoBehaviour
     public void Apply(string text, ParseResult r)
     {
         LastText = text; Last = r;
+        _outcomes.Clear();
         if (r == null) return;
         if (r.UsedFallback) WorldState.I.AddLog($"parser: {r.ParserName}");
         if (r.Commands.Count > 0) dc.Active.Enqueue(r.Commands);
@@ -277,7 +285,7 @@ public class RoommateConsole : MonoBehaviour
 
         // what it heard, and what it is doing or did
         GUI.Box(info, GUIContent.none, _panel);
-        GUI.Label(new Rect(info.x + 16, info.y + 11, info.width - 32, 22), Heard(present), _text);
+        GUI.Label(new Rect(info.x + 16, info.y + 11, info.width - 32, 22), Heard(present, info.width - 32), _text);
         GUI.Label(new Rect(info.x + 16, info.y + 37, info.width - 32, 22), Status(present), _text);
 
         // the box
@@ -308,7 +316,7 @@ public class RoommateConsole : MonoBehaviour
     }
 
     /// Line 1: "You said “where's my cup?” → find your cup", plus the parser's JSON in the full view.
-    string Heard(bool present)
+    string Heard(bool present, float width)
     {
         if (Parsing)
             return $"You said <b>“{Esc(PendingText)}”</b>  →  {Col(HudStyle.WarnHex, UsingLlm ? "understanding… (asking Claude)" : UsingLocal ? "understanding… (asking the local model)" : "understanding…")}";
@@ -318,8 +326,8 @@ public class RoommateConsole : MonoBehaviour
         if (Last.Commands.Count == 0)
             return $"{said}  →  {Col(HudStyle.BadHex, "didn't understand" + (Last.Errors.Count > 0 ? $" ({Esc(Last.Errors[0])})" : ""))}{fallback}";
         string plain = string.Join(", then ", Last.Commands.Select(RoommateBrain.Describe));
-        string json = present ? "" : "   " + Col("#7c8ba1", Esc(Last.ToJson()));
-        return $"{said}  →  {Col(HudStyle.GoodHex, plain)}{fallback}{json}";
+        string head = $"{said}  →  {Col(HudStyle.GoodHex, plain)}{fallback}";
+        return present ? head : FitJson(head, Last.ToJson(), width);
     }
 
     /// Line 2: what the robot is doing now, what is waiting, or how the last request went.
@@ -329,15 +337,73 @@ public class RoommateConsole : MonoBehaviour
         var o = b.LastOutcome;
         if (b.CommandRunning)
             return $"{Col(HudStyle.WarnHex, "Working on it:")} {Esc(Plain.Capital(b.CurrentAction))}" +
-                   (b.QueuedCount > 0 ? $"   {Col(HudStyle.WarnHex, "Next:")} {Esc(RoommateBrain.Describe(b.NextQueued))}" : "");
+                   (b.QueuedCount > 0 ? $"   {Col(HudStyle.WarnHex, "Next:")} {Esc(RoommateBrain.Describe(b.NextQueued))}" : "") +
+                   (RobotInView(b) ? "" : "   " + Col(HudStyle.MutedHex, "Tab: watch the robot"));
         if (b.QueuedCount > 0)
             return $"{Col(HudStyle.WarnHex, "Queued:")} {Esc(RoommateBrain.Describe(b.NextQueued))}  " +
                    Col(HudStyle.MutedHex, $"(after: {Esc(b.CurrentAction)})");
         if (o == null)
             return Col(HudStyle.MutedHex, present ? "Try: where's my cup? · bring me my cup · put my cup in the sink"
                                                   : $"{Parser.Name} · {b.AgentName}");
-        string mark = o.Deferred ? Col(HudStyle.WarnHex, "…") : o.Success ? Col(HudStyle.GoodHex, "✓") : Col(HudStyle.BadHex, "✗");
-        return $"{mark} {Esc(Plain.Capital(o.Detail))}{(present ? "" : Metric(o))}";
+        // Several requests in one line: show how each went, in order; the last result alone could hide a failed first step.
+        if (Last != null && Last.Commands.Count > 1)
+        {
+            var parts = new List<string>();
+            foreach (var (who, oc) in _outcomes)
+                if (who == b) parts.Add($"{Mark(oc)} {Esc(Plain.Capital(oc.Detail))}");
+            if (parts.Count > 1) return string.Join("     ", parts);
+        }
+        return $"{Mark(o)} {Esc(Plain.Capital(o.Detail))}{(present ? "" : Metric(o))}";
+    }
+
+    static string Mark(CommandOutcome o) =>
+        o.Deferred ? Col(HudStyle.WarnHex, "…") : o.Success ? Col(HudStyle.GoodHex, "✓") : Col(HudStyle.BadHex, "✗");
+
+    void Note(RoommateBrain who, CommandOutcome o)
+    {
+        if (Last != null && Last.Commands.Contains(o.Command)) _outcomes.Add((who, o));
+    }
+
+    /// The parser's JSON after the plain words, cut short with "…" so it never runs past the panel's edge.
+    string FitJson(string head, string json, float width)
+    {
+        if (_fitLine != null && _fitKey == (head, json, width)) return _fitLine;
+        string Line(string j) => head + "   " + Col("#7c8ba1", Esc(j));
+        bool Fits(string s) => _text.CalcSize(new GUIContent(s)).x <= width;
+        string line = Line(json);
+        if (!Fits(line))
+        {
+            int lo = 0, hi = json.Length - 1;
+            while (lo < hi) { int mid = (lo + hi + 1) / 2; if (Fits(Line(json.Substring(0, mid) + "…"))) lo = mid; else hi = mid - 1; }
+            line = lo >= 12 ? Line(json.Substring(0, lo) + "…") : head;
+        }
+        _fitKey = (head, json, width); _fitLine = line;
+        return line;
+    }
+
+    /// Can you see the robot from your own eyes? Off screen or behind a wall: no. The overhead view always shows it.
+    bool RobotInView(RoommateBrain b)
+    {
+        var cam = dc.playerCam;
+        if (cam == null || !cam.enabled || b.body == null) return true;
+        var p = b.body.transform.position + Vector3.up;
+        var v = cam.WorldToViewportPoint(p);
+        if (v.z <= 0f || v.x < 0f || v.x > 1f || v.y < 0f || v.y > 1f) return false;
+        if (!Physics.Linecast(cam.transform.position, p, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return true;
+        return hit.transform == b.body.transform || hit.transform.IsChildOf(b.body.transform);
+    }
+
+    /// Is anything listening at Ollama's address? A plain socket check first, because a failed web request
+    /// makes Unity log a "Curl error 7" in the Console every time the app starts without Ollama running.
+    static bool OllamaListening()
+    {
+        try
+        {
+            var u = new System.Uri(RoommateOllamaParser.BaseUrl);
+            using (var c = new System.Net.Sockets.TcpClient())
+                return c.ConnectAsync(u.Host, u.Port).Wait(300) && c.Connected;
+        }
+        catch (System.Exception) { return false; }
     }
 
     static string Col(string hex, string s) => $"<color={hex}>{s}</color>";
