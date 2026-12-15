@@ -291,7 +291,10 @@ public class RoommateConsole : MonoBehaviour
 
     static string Metric(CommandOutcome o)
     {
-        if (o.AimErrorDeg >= 0) return $"   <color={HudStyle.MutedHex}>aim error {o.AimErrorDeg:0.0}°</color>";
+        if (o.AimErrorDeg >= 0)
+            return $"   <color={HudStyle.MutedHex}>aim error {o.AimErrorDeg:0.0}°" +
+                   (o.GazeErrorDeg >= 0 ? $" · head {o.GazeErrorDeg:0.0}° off" : "") +
+                   (o.PointErrorDeg >= 0 ? $" · arm {o.PointErrorDeg:0.0}° off" : "") + "</color>";
         if (o.ReachErrorM >= 0) return $"   <color={HudStyle.MutedHex}>reach error {o.ReachErrorM * 100f:0} cm</color>";
         return "";
     }

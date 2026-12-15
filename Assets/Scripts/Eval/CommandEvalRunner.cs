@@ -42,7 +42,8 @@ public class CommandEvalRunner : MonoBehaviour
     public class Result
     {
         public int trial, seed; public string agent, command, payload, parser; public bool parsed, moved, success, beliefMatched;
-        public float aimErr = -1, reachErr = -1, time; public double parseMs; public int failedPickups, replans; public string detail;
+        public float aimErr = -1, gazeErr = -1, pointErr = -1, reachErr = -1, time; public double parseMs;
+        public int failedPickups, replans; public string detail;
     }
 
     public class ParseRow { public string id, category, text, parser, payload; public bool correct; public double ms; }
@@ -209,6 +210,7 @@ public class CommandEvalRunner : MonoBehaviour
                     payload = parsed.ToJson(), parsed = ok, moved = moved, success = success,
                     beliefMatched = o == null || o.BeliefMatched,
                     aimErr = o != null ? o.AimErrorDeg : -1, reachErr = o != null ? o.ReachErrorM : -1,
+                    gazeErr = o != null ? o.GazeErrorDeg : -1, pointErr = o != null ? o.PointErrorDeg : -1,
                     failedPickups = o != null ? o.FailedPickups : 0, replans = o != null ? o.Replans : 0,
                     time = Time.time - tc, detail = o != null ? o.Detail : (ok ? "timed out" : "parse failed"),
                     parser = parserName, parseMs = parsed.ParseMilliseconds,
@@ -226,12 +228,15 @@ public class CommandEvalRunner : MonoBehaviour
     {
         string stamp = Stamp();
         var inv = CultureInfo.InvariantCulture;
-        var sb = new StringBuilder("trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail,parser,parse_ms\n");
+        // aim_err_deg is the INTENDED aim error (where it meant to aim vs. the object); the last two columns are
+        // where the head and the arm really point once settled (issue #10)
+        var sb = new StringBuilder("trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail,parser,parse_ms,actual_gaze_err_deg,actual_point_err_deg\n");
         foreach (var r in Results)
             sb.AppendLine($"{r.trial},{r.seed},{r.agent},{Q(r.command)},{Q(r.payload)},{r.parsed},{r.moved},{r.success}," +
                           $"{(r.aimErr >= 0 ? r.aimErr.ToString("0.0") : "")},{(r.reachErr >= 0 ? r.reachErr.ToString("0.000") : "")}," +
                           $"{r.beliefMatched},{r.failedPickups},{r.replans},{r.time:0.00},{Q(r.detail)}," +
-                          $"{Q(r.parser)},{r.parseMs.ToString("0.0", inv)}");
+                          $"{Q(r.parser)},{r.parseMs.ToString("0.0", inv)}," +
+                          $"{(r.gazeErr >= 0 ? r.gazeErr.ToString("0.0", inv) : "")},{(r.pointErr >= 0 ? r.pointErr.ToString("0.0", inv) : "")}");
         LastCsv = Path.Combine(Dir(), $"commands_eval_{Tag()}_{stamp}.csv");
         File.WriteAllText(LastCsv, sb.ToString());
         WriteParseCsv(stamp);
@@ -276,19 +281,25 @@ public class CommandEvalRunner : MonoBehaviour
             sb.AppendLine();
         }
         if (Results.Count == 0) return sb.ToString();
-        sb.AppendLine("agent         cup    n  success  belief=  aim°   fail.pick  re-plans");
+        // aim° = where it meant to aim; gaze° / point° = where the head / arm really point (means over the rows that have them)
+        sb.AppendLine("agent         cup    n  success  belief=  aim°  gaze°  point°  fail.pick  re-plans");
         foreach (var agent in new[] { "scripted", "state_driven" })
         foreach (var moved in new[] { false, true })
         {
             var g = Results.Where(r => r.agent == agent && r.moved == moved).ToList();
             if (g.Count == 0) continue;
-            var aims = g.Where(r => r.aimErr >= 0).Select(r => r.aimErr).ToList();
-            sb.AppendLine(string.Format("{0,-13} {1,-5} {2,2}  {3,6:0}%  {4,6:0}%  {5,5}  {6,9:0.00}  {7,8:0.00}",
+            sb.AppendLine(string.Format("{0,-13} {1,-5} {2,2}  {3,6:0}%  {4,6:0}%  {5,5} {6,6} {7,7}  {8,9:0.00}  {9,8:0.00}",
                 agent == "scripted" ? "scripted" : "state-driven", moved ? "moved" : "same", g.Count,
                 100f * g.Count(r => r.success) / g.Count, 100f * g.Count(r => r.beliefMatched) / g.Count,
-                aims.Count > 0 ? aims.Average().ToString("0.0") : "–",
+                Mean(g, r => r.aimErr), Mean(g, r => r.gazeErr), Mean(g, r => r.pointErr),
                 g.Average(r => r.failedPickups), g.Average(r => r.replans)));
         }
         return sb.ToString();
+    }
+
+    static string Mean(List<Result> g, System.Func<Result, float> f)
+    {
+        var v = g.Select(f).Where(x => x >= 0).ToList();
+        return v.Count > 0 ? v.Average().ToString("0.0") : "–";
     }
 }
