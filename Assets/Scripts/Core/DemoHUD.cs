@@ -172,7 +172,12 @@ public class DemoHUD : MonoBehaviour
         GUILayout.Space(6);
         if (Btn("Cleanup ×30", null)) eval.Run(30);
         GUILayout.EndHorizontal();
-        if (commandEval != null && Btn("Language commands ×16", null)) commandEval.Run(16);
+        if (commandEval != null)
+        {
+            if (Btn($"Language commands ×16 · {commandEval.SetName}", null)) commandEval.Run(16);
+            if (Btn(commandEval.useParaphrases ? "Commands: paraphrases → use canonical" : "Commands: canonical → use paraphrases", null))
+                commandEval.useParaphrases = !commandEval.useParaphrases;
+        }
         if (commandEval != null && Btn($"Parse test: {RoommateCommandTestSet.Cases.Length} sentences · {ParserLabel}", null)) commandEval.RunParseOnly();
         GUI.enabled = true;
         if (eval.Running && Btn("Stop the evaluation", null)) eval.Stop();
