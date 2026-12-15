@@ -22,9 +22,17 @@ public static class HudStyle
     public static Font UI => _ui ? _ui : (_ui = OsFont("Helvetica Neue", "Segoe UI", "Arial"));
     public static Font Mono => _mono ? _mono : (_mono = OsFont("Menlo", "Consolas", "Courier New"));
 
+    /// A dynamic OS font from the names this machine has, in order. Asking Unity for a family that isn't installed
+    /// (Helvetica Neue and Menlo on Windows) makes it log "Unable to find a font file" every time it draws text,
+    /// thousands of lines a second, so missing names are left out. If none of them is found, ask for all of them.
     static Font OsFont(params string[] names)
     {
-        var f = Font.CreateDynamicFontFromOSFont(names, 14);
+        var installed = Font.GetOSInstalledFontNames();
+        var have = new List<string>();
+        foreach (var n in names)
+            foreach (var i in installed)
+                if (i.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) { have.Add(n); break; }
+        var f = Font.CreateDynamicFontFromOSFont(have.Count > 0 ? have.ToArray() : names, 14);
         f.hideFlags = HideFlags.HideAndDontSave;
         return f;
     }
