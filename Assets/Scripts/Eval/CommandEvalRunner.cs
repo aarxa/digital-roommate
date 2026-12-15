@@ -81,6 +81,8 @@ public class CommandEvalRunner : MonoBehaviour
     public class Result
     {
         public int trial, seed; public string agent, command, payload, parser, set; public bool parsed, intent, moved, success, beliefMatched;
+        /// The robot ran a command (it didn't when the parse failed). Belief is only measured when it did.
+        public bool acted;
         public float aimErr = -1, gazeErr = -1, pointErr = -1, reachErr = -1, time; public double parseMs;
         public int failedPickups, replans; public string detail;
     }
@@ -252,7 +254,7 @@ public class CommandEvalRunner : MonoBehaviour
                 {
                     trial = i, seed = seed, agent = a == 0 ? "scripted" : "state_driven", command = text, set = setName,
                     payload = parsed.ToJson(), parsed = ok, intent = intent, moved = moved, success = success,
-                    beliefMatched = o == null || o.BeliefMatched,
+                    beliefMatched = o == null || o.BeliefMatched, acted = o != null,
                     aimErr = o != null ? o.AimErrorDeg : -1, reachErr = o != null ? o.ReachErrorM : -1,
                     gazeErr = o != null ? o.GazeErrorDeg : -1, pointErr = o != null ? o.PointErrorDeg : -1,
                     failedPickups = o != null ? o.FailedPickups : 0, replans = o != null ? o.Replans : 0,
@@ -279,7 +281,7 @@ public class CommandEvalRunner : MonoBehaviour
         foreach (var r in Results)
             sb.AppendLine($"{r.trial},{r.seed},{r.agent},{Q(r.command)},{Q(r.payload)},{r.parsed},{r.moved},{r.success}," +
                           $"{(r.aimErr >= 0 ? r.aimErr.ToString("0.0", inv) : "")},{(r.reachErr >= 0 ? r.reachErr.ToString("0.000", inv) : "")}," +
-                          $"{r.beliefMatched},{r.failedPickups},{r.replans},{r.time.ToString("0.00", inv)},{Q(r.detail)}," +
+                          $"{(r.acted ? r.beliefMatched.ToString() : "")},{r.failedPickups},{r.replans},{r.time.ToString("0.00", inv)},{Q(r.detail)}," +
                           $"{Q(r.parser)},{r.parseMs.ToString("0.0", inv)}," +
                           $"{(r.gazeErr >= 0 ? r.gazeErr.ToString("0.0", inv) : "")},{(r.pointErr >= 0 ? r.pointErr.ToString("0.0", inv) : "")}," +
                           $"{r.set},{r.intent}");
@@ -339,9 +341,12 @@ public class CommandEvalRunner : MonoBehaviour
         {
             var g = Results.Where(r => r.agent == agent && r.moved == moved).ToList();
             if (g.Count == 0) continue;
-            sb.AppendLine(string.Format("{0,-13} {1,-5} {2,2}  {3,6:0}%  {4,6:0}%  {5,5} {6,6} {7,7}  {8,9:0.00}  {9,8:0.00}",
+            // belief= counts only the rows where the robot ran a command (a failed parse tests no belief)
+            var acted = g.Where(r => r.acted).ToList();
+            string belief = acted.Count > 0 ? (100f * acted.Count(r => r.beliefMatched) / acted.Count).ToString("0") + "%" : "–";
+            sb.AppendLine(string.Format("{0,-13} {1,-5} {2,2}  {3,6:0}%  {4,7}  {5,5} {6,6} {7,7}  {8,9:0.00}  {9,8:0.00}",
                 agent == "scripted" ? "scripted" : "state-driven", moved ? "moved" : "same", g.Count,
-                100f * g.Count(r => r.success) / g.Count, 100f * g.Count(r => r.beliefMatched) / g.Count,
+                100f * g.Count(r => r.success) / g.Count, belief,
                 Mean(g, r => r.aimErr), Mean(g, r => r.gazeErr), Mean(g, r => r.pointErr),
                 g.Average(r => r.failedPickups), g.Average(r => r.replans)));
         }
