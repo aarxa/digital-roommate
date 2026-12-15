@@ -201,7 +201,7 @@ public class DemoCapture : MonoBehaviour
 
     // ------------------------------------------------------------------ final language demo (-language)
     /// Storyboard from issue #5: the state-driven roommate answers and carries correctly after the cup is moved;
-    /// the scripted baseline, in the same situation, points at the old spot and grabs at nothing.
+    /// the scripted baseline, in the same situation, points at the old spot, reaches for nothing and gives up.
     IEnumerator LanguageVideo()
     {
         var hud = FindFirstObjectByType<DemoHUD>();
@@ -260,7 +260,7 @@ public class DemoCapture : MonoBehaviour
         yield return Ask(con, b, "where's my cup?", 1.2f);
         yield return Still("final_scripted_where_after_move");
         yield return new WaitForSeconds(2.6f);
-        _caption = "“Bring me my cup”: it grabs at the empty table, then reports success";
+        _caption = "“Bring me my cup”: it reaches for the empty table, finds nothing, and gives up";
         yield return Ask(con, b, "bring me my cup", 3.5f, () => b.FailedPickups > 0, "final_scripted_failed_pickup", 0f);
 
         // end card
