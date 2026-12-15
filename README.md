@@ -55,7 +55,7 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 
 - **API key:** set `ANTHROPIC_API_KEY`, or put the key on the first line of `anthropic_api_key.txt` in the project folder (next to the `.exe` in a Windows build). That file is gitignored. Never commit a key. With a key, the app starts on the LLM parser; without one, on the keyword parser.
 - **No key, no network, a timeout, a refusal or an unreadable reply:** the keyword parser answers instead and the panel says so in orange. Evals turn this fallback off, so an LLM score is always the LLM's own.
-- **What Claude sees:** the typed sentence, the list of things in the apartment (`cup`, `sink`, `counter`, `desk`, `table`, `coffee_table`, `couch`, `you`), the keyword parser's own verb table and object words, and three facts about the apartment (one cup, the robot drinks from it, the sink is where it belongs). The test sentences are not in the prompt. Structured outputs force the reply into the payload schema with enums of the real ids, and the reply is checked again with the keyword parser's rules (only the cup can be carried or cleaned, `put` needs a place), so an unknown action or id is an error, never a guess.
+- **What Claude sees:** the typed sentence, the list of things in the apartment (`cup`, `sink`, `counter`, `desk`, `table`, `coffee_table`, `couch`, `you`), the keyword parser's own verb table and object words, and three facts about the apartment (one cup, the robot drinks from it, the sink is where it belongs). Neither the test sentences nor the paraphrased eval commands are in the prompt. Structured outputs force the reply into the payload schema with enums of the real ids, and the reply is checked again with the keyword parser's rules (only the cup can be carried or cleaned, `put` needs a place), so an unknown action or id is an error, never a guess.
 - `ANTHROPIC_BASE_URL` overrides the API host (used to test against a local mock server).
 
 ## Other controls
@@ -72,7 +72,7 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 | **Tab** | overhead observer camera |
 | **F8** | switch parser: keyword ⇄ Claude (LLM) |
 | **H** | cycle the views: full panels → presentation (one card: which robot, where it thinks the cup is, where it really is) → hidden. Start the app with `-present` to open in the presentation view |
-| HUD buttons | everything above, plus the evals: **Cleanup ×10 / ×30**, **Language commands ×16** and **Parse test** (the 24 test sentences on the active parser) |
+| HUD buttons | everything above, plus the evals: **Cleanup ×10 / ×30**, **Language commands ×16** (with a button to switch canonical ⇄ paraphrased commands) and **Parse test** (the 24 test sentences on the active parser) |
 
 ## How it works
 
@@ -85,12 +85,12 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 
 ## Evaluation
 
-Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`. The language eval parses each command once, before the robot runs, and gives both controllers that same payload. Add `-parser llm` to any headless language run to use the LLM parser; file names say which parser ran (`parse_eval_llm_…`, `commands_eval_keyword_…`). Each language row has the intended aim error (`aim_err_deg`: where the robot meant to look or point vs. the real object) and where its head and arm really point once settled (`actual_gaze_err_deg`, `actual_point_err_deg`).
+Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`. The language eval parses each command once, before the robot runs, and gives both controllers that same payload. Add `-parser llm` to any headless language run to use the LLM parser; file names say which parser ran (`parse_eval_llm_…`, `commands_eval_keyword_…`). Each language row has the intended aim error (`aim_err_deg`: where the robot meant to look or point vs. the real object) and where its head and arm really point once settled (`actual_gaze_err_deg`, `actual_point_err_deg`). A row succeeds only if the parser read the command as intended (`intent_correct`) and the robot then did it. A misread command that the robot carries out still counts as a failure.
 
 | Eval | Run in Play mode | Run headless (built app) |
 |---|---|---|
 | Cleanup loop: N layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 100` |
-| Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half | **Run language eval ×16** | `DigitalRoommate -batchmode -autoeval-commands 80` |
+| Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half; canonical commands or the same requests paraphrased | **Language commands ×16** | `DigitalRoommate -batchmode -autoeval-commands 80 [-commands paraphrase]` |
 | Parse test only: the 24 test sentences, no robot | **Parse test** | `DigitalRoommate -batchmode -autoeval-parse -parser llm` |
 
 ### Results (Dec 14, after the merge)
@@ -107,6 +107,17 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 16–86° off, reaches for an empty spot 4.2–9.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
 
 **Where the head and arm really point** (#10, same run). Aim and head errors are means over the look, point and find rows (15 per cell), measured after the 1.2–1.4 s hold, once the head has settled. The arm's real pointing direction (shoulder → hand) was within 0.1° of where the robot meant to point in every point and find row, for both controllers. The head is the exception. In 4 of the 5 state-driven "where's my cup?" rows after a move, the cup sat on the low coffee table. The head can tilt only 35° down (`RobotRig.cs`), so from its 1.62 m height it can't look straight at a cup on that table from closer than about 1.6 m. The arm pointed straight at the cup, but the head stayed 12.6–14.1° off. One "look at the cup" row was 12.4° off. The intended aim error is 0.0° in all of them. Success still uses the intended aim for look and the arm for point and find. Judged by the real head direction with the same 10° tolerance, the state-driven roommate's "look at the cup" would pass 4/5 after a move instead of 5/5. The scripted roommate's head error (61.3°) equals its aim error: its head faces exactly where it wrongly believes the cup is.
+
+**Parser × controller** (#4). Same 80 layouts, typed either as the canonical commands or as the same 8 requests paraphrased: "where did my mug go?", "point out my cup", "glance over at the cup", "can you touch your mug?", "drop the cup in the sink", "set the cup down on the desk", "hand me my cup", "tidy up your mess". None of these sentences is in Claude's prompt. A row succeeds only if the parser read the request as intended and the robot then did it. Cup in place / cup moved:
+
+| Parser | Commands | Understood as intended | Scripted baseline | State-driven |
+|---|---|---|---|---|
+| Keyword | canonical | 8/8 | 100% / **0%** | 100% / **100%** |
+| Keyword | paraphrased | 3/8 | 38% / **0%** | 38% / **38%** |
+| Claude (LLM) | canonical | not run yet | – | – |
+| Claude (LLM) | paraphrased | not run yet | – | – |
+
+The keyword parser understood only the paraphrases that use words in its tables ("point out", "glance", "set … down"). It missed "mug", "drop", "hand me" and "your mess", and a request that isn't understood fails for both controllers, whatever the world state knows. For the requests that were understood, the world state still decides: after a move the state-driven roommate did all of them, and the scripted roommate did none. The Claude rows need an API key (see "Keyword or LLM parser"): run `-autoeval-commands 80 -parser llm`, with and without `-commands paraphrase`. Files: `dec14_language_eval_80layouts_actual_aim.csv` (keyword, canonical) and `dec14_language_eval_80layouts_keyword_paraphrase.csv`.
 
 **Parsing** (`EvalResults/dec14_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
 
@@ -126,7 +137,7 @@ Caveats: when someone moves the cup, the world state is told directly; the roomm
 
 ## Next
 
-- **LLM parser results (#3, #4):** the parser is in. Score it on `RoommateCommandTestSet` (`-autoeval-parse -parser llm`), then run the language eval with it to fill the 2×2 (keyword vs LLM parser × scripted vs world state).
+- **LLM parser results (#3, #4):** the parser and the paraphrased command set are in. What's left needs an API key: `-autoeval-commands 80 -parser llm`, with and without `-commands paraphrase`, fills the Claude rows of the parser × controller table and scores Claude on `RoommateCommandTestSet` (`parse_eval_llm_….csv`).
 - **Perception-driven beliefs:** the roommate learns the cup moved only by seeing it. Today the world state is told directly when someone moves it.
 - Language demo video for the final presentation.
 
