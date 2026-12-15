@@ -1,3 +1,5 @@
+// AI USAGE: Written with assistance from Claude (Anthropic, Claude Code).
+// The team reviewed, tested and can explain this file.
 // Editor-only: builds the whole demo scene from code so it is reproducible and diff-able.
 
 using System.IO;
