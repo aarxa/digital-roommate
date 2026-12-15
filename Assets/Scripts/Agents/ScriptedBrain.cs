@@ -23,6 +23,7 @@ public class ScriptedBrain : RoommateBrain
     // ---------------------------------------------------------------- beliefs (for typed commands)
     protected override bool ContinueAfterFailedPickup => true;
     protected override string BelievedCupStatus => _beliefStatus;
+    public override string BelievedCupLocation => _beliefLoc;
 
     protected override bool TryBelieve(string id, out Vector3 pos, out string location)
     {
@@ -52,17 +53,17 @@ public class ScriptedBrain : RoommateBrain
         var sink = Anchor.Get("sink").PlacePos;
         var couch = Anchor.Get("couch").PlacePos;
         _plan.Clear();
-        _plan.Add(new Step(Op.Walk, cup0, null, "walk to cup (scripted pos)"));
-        _plan.Add(new Step(Op.Grab, cup0, null, "pick up cup"));
-        _plan.Add(new Step(Op.Walk, table, null, "walk to table"));
+        _plan.Add(new Step(Op.Walk, cup0, null, "walking to where the script expects the cup"));
+        _plan.Add(new Step(Op.Grab, cup0, null, "picking up the cup"));
+        _plan.Add(new Step(Op.Walk, table, null, "walking to the table"));
         _plan.Add(new Step(Op.Drink, default, null, "drinking coffee"));
-        _plan.Add(new Step(Op.Place, table, "table", "put cup on table"));
+        _plan.Add(new Step(Op.Place, table, "table", "putting the cup on the table"));
         _plan.Add(new Step(Op.Walk, couch, null, "relaxing by the couch"));
-        _plan.Add(new Step(Op.WaitForTrigger, default, null, "waiting (asked | you're away)"));
-        _plan.Add(new Step(Op.Walk, table, null, "walk to table (scripted pos)"));
-        _plan.Add(new Step(Op.Grab, table, null, "pick up cup"));
-        _plan.Add(new Step(Op.Walk, sink, null, "walk to sink"));
-        _plan.Add(new Step(Op.Place, sink, "sink", "put cup on sink"));
+        _plan.Add(new Step(Op.WaitForTrigger, default, null, "waiting to be asked (or for you to step out)"));
+        _plan.Add(new Step(Op.Walk, table, null, "walking to the table (where the script expects the cup)"));
+        _plan.Add(new Step(Op.Grab, table, null, "picking up the cup"));
+        _plan.Add(new Step(Op.Walk, sink, null, "walking to the sink"));
+        _plan.Add(new Step(Op.Place, sink, "sink", "putting the cup in the sink"));
         _plan.Add(new Step(Op.Wash, default, null, "washing the cup"));
         _plan.Add(new Step(Op.Done, default, null, "cleanup done"));
         _i = 0; _started = false; _beliefStatus = "clean";

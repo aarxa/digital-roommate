@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using LookAtThat;
 using UnityEngine;
 
@@ -14,6 +15,7 @@ public class RoommateConsole : MonoBehaviour
     /// Swap in the LLM parser here; it gets the same text and target list and must return the same payload.
     public ICommandParser Parser { get; set; } = new RoommateKeywordParser();
     public ParseResult Last { get; private set; }
+    public string LastText { get; private set; }
     public bool Typing { get; private set; }
 
     readonly List<string> _sent = new List<string>();
@@ -63,13 +65,18 @@ public class RoommateConsole : MonoBehaviour
     {
         text = (text ?? string.Empty).Trim();
         if (text.Length == 0) return null;
-        WorldState.I.AddLog($"you: \"{text}\"");
+        WorldState.I.AddLog($"you: “{text}”");
+        LastText = text;
         ParseResult result = null;
         Parser.Parse(text, SceneTarget.All, r =>
         {
             result = r; Last = r;
             if (r.Commands.Count > 0) dc.Active.Enqueue(r.Commands);
-            if (r.Errors.Count > 0) WorldState.I.AddLog($"roommate: sorry, I didn't get that ({r.Errors[0]})");
+            if (r.Errors.Count > 0)
+            {
+                WorldState.I.AddLog($"roommate: sorry, I didn't get that ({r.Errors[0]})");
+                if (r.Commands.Count == 0) dc.Active.Speak("sorry, I didn't get that");
+            }
         });
         return result;
     }
@@ -84,61 +91,49 @@ public class RoommateConsole : MonoBehaviour
     void Close() { Typing = false; In.Blocked = false; GUI.FocusControl(null); }
 
     // ------------------------------------------------------------------ drawing
-    GUIStyle _panel, _box, _mono, _small, _hint, _ok, _bad;
+    GUIStyle _panel, _box, _text, _hint;
     float _scale = 1f;
-
-    static Texture2D Tex(Color c) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, c); t.Apply(); return t; }
 
     void InitStyles()
     {
         if (_panel != null) return;
-        var font = Font.CreateDynamicFontFromOSFont(new[] { "Menlo", "Consolas", "Courier New" }, 14);
-        var cyan = new Color(0.22f, 0.74f, 0.97f);
-        _panel = new GUIStyle(GUI.skin.box) { padding = new RectOffset(12, 12, 8, 8), alignment = TextAnchor.UpperLeft };
-        _panel.normal.background = Tex(new Color(0.03f, 0.06f, 0.1f, 0.86f));
-        _box = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 16, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(34, 10, 0, 0) };
-        _box.normal.background = _box.focused.background = _box.hover.background = Tex(new Color(0.02f, 0.04f, 0.07f, 0.95f));
+        _panel = HudStyle.Panel();
+        _box = new GUIStyle(GUI.skin.textField)
+        {
+            font = HudStyle.Mono, fontSize = 16, alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(36, 12, 0, 0), border = HudStyle.Border(10),
+        };
+        _box.normal.background = _box.hover.background = HudStyle.Rounded(new Color(0.02f, 0.04f, 0.07f, 0.95f), 10, new Color(0.16f, 0.24f, 0.33f), 1);
+        _box.focused.background = HudStyle.Rounded(new Color(0.02f, 0.04f, 0.07f, 0.97f), 10, HudStyle.Accent, 2);
         _box.normal.textColor = _box.focused.textColor = _box.hover.textColor = Color.white;
-        _mono = new GUIStyle(GUI.skin.label) { font = font, fontSize = 13, richText = true, wordWrap = false };
-        _mono.normal.textColor = new Color(0.9f, 0.93f, 0.97f);
-        _small = new GUIStyle(_mono) { fontSize = 11 }; _small.normal.textColor = new Color(0.62f, 0.68f, 0.76f);
-        _hint = new GUIStyle(_mono) { fontSize = 14, alignment = TextAnchor.MiddleLeft }; _hint.normal.textColor = new Color(0.5f, 0.57f, 0.67f);
-        _ok = new GUIStyle(_mono); _ok.normal.textColor = new Color(0.49f, 0.9f, 0.53f);
-        _bad = new GUIStyle(_mono); _bad.normal.textColor = new Color(1f, 0.48f, 0.45f);
-        GUI.skin.settings.cursorColor = cyan;
+        _text = HudStyle.Text(15, HudStyle.Ink, FontStyle.Normal, false);
+        _text.clipping = TextClipping.Clip;
+        _hint = HudStyle.Text(15, new Color(0.55f, 0.62f, 0.72f), FontStyle.Normal, false);
+        _hint.alignment = TextAnchor.MiddleLeft; _hint.clipping = TextClipping.Clip;
+        GUI.skin.settings.cursorColor = HudStyle.Accent;
     }
 
     void OnGUI()
     {
-        if (DemoHUD.Suppress || (hud != null && hud.hidden)) return;
+        // hidden with the panels, and while an eval panel has the bottom of the screen
+        if (DemoHUD.Suppress || (hud != null && (hud.Hidden || hud.EvalPanelShown))) return;
         InitStyles();
-        _scale = Mathf.Clamp(Mathf.Min(Screen.height / 900f, Screen.width / 1500f), 0.6f, 2f);
+        _scale = HudStyle.Scale;
         GUI.matrix = Matrix4x4.Scale(new Vector3(_scale, _scale, 1f));
         float W = Screen.width / _scale, H = Screen.height / _scale;
 
-        float x = 334f, w = Mathf.Max(320f, W - 334f - 354f);
-        var bar = new Rect(x, H - 12 - 40, w, 40);
-        var info = new Rect(x, bar.y - 6 - 62, w, 62);
+        bool present = hud != null && hud.Presenting;
+        float w = present ? Mathf.Min(860f, W - 48f) : Mathf.Max(320f, W - 340f - 360f);
+        float x = present ? (W - w) * 0.5f : 340f;
+        var bar = new Rect(x, H - 12 - 44, w, 44);
+        var info = new Rect(x, bar.y - 6 - 68, w, 68);
 
         HandleKeys();
 
-        // payload + what the roommate did
+        // what it heard, and what it is doing or did
         GUI.Box(info, GUIContent.none, _panel);
-        var line1 = new Rect(info.x + 12, info.y + 7, info.width - 24, 20);
-        var line2 = new Rect(info.x + 12, info.y + 33, info.width - 24, 20);
-        if (Last == null)
-            GUI.Label(line1, "<b>PAYLOAD</b>  type what you want the roommate to do", _mono);
-        else
-        {
-            string payload = Last.Commands.Count > 0 ? Esc(Last.ToJson()) : "";
-            string err = Last.Errors.Count > 0 ? $"  <color=#ff7b72>{Esc(Last.Errors[0])}</color>" : "";
-            GUI.Label(line1, $"<b>PAYLOAD</b>  <color=#7ee787>{payload}</color>{err}", _mono);
-        }
-        var o = dc.Active.LastOutcome;
-        string status = dc.Active.CommandRunning ? $"<color=#f6b26b>doing:</color> {Esc(dc.Active.CurrentAction)}"
-                      : o == null ? $"<color=#8fa1bc>{Parser.Name} · {dc.Active.AgentName}</color>"
-                      : $"{(o.Deferred ? "<color=#f6b26b>…</color>" : o.Success ? "<color=#7ee787>✓</color>" : "<color=#ff7b72>✗</color>")} {Esc(o.Detail)}{Metric(o)}";
-        GUI.Label(line2, status, _mono);
+        GUI.Label(new Rect(info.x + 16, info.y + 11, info.width - 32, 22), Heard(present), _text);
+        GUI.Label(new Rect(info.x + 16, info.y + 37, info.width - 32, 22), Status(present), _text);
 
         // the box
         GUI.enabled = !dc.EvalRunning;
@@ -151,12 +146,44 @@ public class RoommateConsole : MonoBehaviour
         else
         {
             GUI.Box(bar, GUIContent.none, _box);
-            GUI.Label(new Rect(bar.x + 34, bar.y, bar.width - 40, bar.height),
-                "press Enter to talk · where's my cup? · put my cup in the sink · bring me my cup · clean up your cup", _hint);
+            GUI.Label(new Rect(bar.x + 36, bar.y, bar.width - 44, bar.height),
+                "Press Enter to talk.   Try: where's my cup?  ·  bring me my cup  ·  put my cup in the sink  ·  clean up your cup", _hint);
         }
         GUI.enabled = true;
-        GUI.Label(new Rect(bar.x + 12, bar.y, 20, bar.height), "<b>›</b>", _hint);
+        GUI.Label(new Rect(bar.x + 14, bar.y, 20, bar.height), $"<color={HudStyle.AccentHex}><b>›</b></color>", _hint);
     }
+
+    /// Line 1: "You said “where's my cup?” → find your cup", plus the parser's JSON in the full view.
+    string Heard(bool present)
+    {
+        if (Last == null) return Col(HudStyle.MutedHex, "Press Enter and tell the roommate what to do.");
+        string said = $"You said <b>“{Esc(LastText)}”</b>";
+        if (Last.Commands.Count == 0)
+            return $"{said}  →  {Col(HudStyle.BadHex, "didn't understand" + (Last.Errors.Count > 0 ? $" ({Esc(Last.Errors[0])})" : ""))}";
+        string plain = string.Join(", then ", Last.Commands.Select(RoommateBrain.Describe));
+        string json = present ? "" : "   " + Col("#7c8ba1", Esc(Last.ToJson()));
+        return $"{said}  →  {Col(HudStyle.GoodHex, plain)}{json}";
+    }
+
+    /// Line 2: what the robot is doing now, what is waiting, or how the last request went.
+    string Status(bool present)
+    {
+        var b = dc.Active;
+        var o = b.LastOutcome;
+        if (b.CommandRunning)
+            return $"{Col(HudStyle.WarnHex, "Working on it:")} {Esc(Plain.Capital(b.CurrentAction))}" +
+                   (b.QueuedCount > 0 ? $"   {Col(HudStyle.WarnHex, "Next:")} {Esc(RoommateBrain.Describe(b.NextQueued))}" : "");
+        if (b.QueuedCount > 0)
+            return $"{Col(HudStyle.WarnHex, "Queued:")} {Esc(RoommateBrain.Describe(b.NextQueued))}  " +
+                   Col(HudStyle.MutedHex, $"(after: {Esc(b.CurrentAction)})");
+        if (o == null)
+            return Col(HudStyle.MutedHex, present ? "Try: where's my cup? · bring me my cup · put my cup in the sink"
+                                                  : $"{Parser.Name} · {b.AgentName}");
+        string mark = o.Deferred ? Col(HudStyle.WarnHex, "…") : o.Success ? Col(HudStyle.GoodHex, "✓") : Col(HudStyle.BadHex, "✗");
+        return $"{mark} {Esc(Plain.Capital(o.Detail))}{(present ? "" : Metric(o))}";
+    }
+
+    static string Col(string hex, string s) => $"<color={hex}>{s}</color>";
 
     void HandleKeys()
     {
@@ -189,8 +216,8 @@ public class RoommateConsole : MonoBehaviour
 
     static string Metric(CommandOutcome o)
     {
-        if (o.AimErrorDeg >= 0) return $"  <color=#8fa1bc>aim error {o.AimErrorDeg:0.0}°</color>";
-        if (o.ReachErrorM >= 0) return $"  <color=#8fa1bc>reach error {o.ReachErrorM * 100f:0} cm</color>";
+        if (o.AimErrorDeg >= 0) return $"   <color={HudStyle.MutedHex}>aim error {o.AimErrorDeg:0.0}°</color>";
+        if (o.ReachErrorM >= 0) return $"   <color={HudStyle.MutedHex}>reach error {o.ReachErrorM * 100f:0} cm</color>";
         return "";
     }
 
