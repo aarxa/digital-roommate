@@ -1,104 +1,173 @@
+using System.IO;
 using System.Linq;
 using UnityEngine;
 
-/// IMGUI overlay: controls, live world-state record, event log, and "while you were away" summary.
+/// IMGUI overlay in three views, cycled with H:
+///   Full:         controls, the world-state record and the event log (for development and the evals);
+///   Presentation: only what an audience needs: which robot it is, where it thinks the cup is and where it really is;
+///   Hidden:       nothing but the labels in the scene.
+/// The labels above the robot and the cup, the robot's speech bubble and the eval results show in every view but Hidden.
+/// Start the app with -present to open in the presentation view.
 public class DemoHUD : MonoBehaviour
 {
+    public enum View { Full, Presentation, Hidden }
+
     public DemoController dc;
     public EvalRunner eval;
     public CommandEvalRunner commandEval;
     public bool showHelp = true;
-    public bool hidden;
+    public View view = View.Full;
     public static bool Suppress;   // used by the capture tool for clean screenshots
 
-    void Update() { if (In.Down(KeyCode.H)) hidden = !hidden; }
+    public bool Hidden => view == View.Hidden;
+    public bool Presenting => view == View.Presentation;
 
-    GUIStyle _panel, _title, _label, _mono, _small, _btn, _banner, _tag;
-    Font _monoFont;
+    bool CleanupEvalShown => eval != null && (eval.Running || eval.Results.Count > 0);
+    bool CommandEvalShown => commandEval != null && (commandEval.Running || commandEval.Results.Count > 0);
+    /// While an eval panel is up it takes the command box's place at the bottom of the screen.
+    public bool EvalPanelShown => !Suppress && !Hidden && (CleanupEvalShown || CommandEvalShown);
+
+    const float SpeechSeconds = 4.5f;
+
+    void Awake()
+    {
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-present") >= 0) view = View.Presentation;
+    }
+
+    void Start()
+    {
+        if (dc != null && dc.cup != null && dc.cup.GetComponent<CupHighlight>() == null)
+            dc.cup.gameObject.AddComponent<CupHighlight>();
+    }
+
+    void Update()
+    {
+        if (In.Down(KeyCode.H)) view = (View)(((int)view + 1) % 3);
+    }
+
+    // ------------------------------------------------------------------ styles
+    GUIStyle _panel, _title, _titleSmall, _section, _sub, _label, _big, _small, _log, _mono, _evalHead, _btn, _btnSmall;
+    GUIStyle _banner, _tag, _cupTag, _bubble, _pillState, _pillScript;
+    Texture2D _bubbleTail, _cupTail;
     float _scale = 1f;
-
-    static Texture2D Tex(Color c) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, c); t.Apply(); return t; }
 
     void InitStyles()
     {
         if (_panel != null) return;
-        _monoFont = Font.CreateDynamicFontFromOSFont(new[] { "Menlo", "Consolas", "Courier New" }, 14);
-        var cyan = new Color(0.22f, 0.74f, 0.97f);
-        _panel = new GUIStyle(GUI.skin.box) { padding = new RectOffset(12, 12, 10, 10), alignment = TextAnchor.UpperLeft };
-        _panel.normal.background = Tex(new Color(0.03f, 0.06f, 0.1f, 0.86f));
-        _title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold }; _title.normal.textColor = cyan;
-        _label = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true }; _label.normal.textColor = new Color(0.9f, 0.93f, 0.97f);
-        _small = new GUIStyle(_label) { fontSize = 11 }; _small.normal.textColor = new Color(0.62f, 0.68f, 0.76f);
-        _mono = new GUIStyle(_label) { font = _monoFont, fontSize = 13, wordWrap = false }; _mono.normal.textColor = new Color(0.98f, 0.72f, 0.42f);
-        _btn = new GUIStyle(GUI.skin.button) { fontSize = 12, fixedHeight = 26 };
-        _banner = new GUIStyle(_panel) { fontSize = 15, wordWrap = true }; _banner.normal.textColor = Color.white;
-        _banner.normal.background = Tex(new Color(0.05f, 0.25f, 0.35f, 0.92f));
-        _tag = new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-        _tag.normal.textColor = Color.white; _tag.normal.background = Tex(new Color(0f, 0f, 0f, 0.6f));
+        _panel = HudStyle.Panel();
+        _title = HudStyle.Text(18, HudStyle.Accent, FontStyle.Bold, false);
+        _titleSmall = HudStyle.Text(13, HudStyle.Accent, FontStyle.Bold, false);
+        _section = HudStyle.Text(11, HudStyle.Muted, FontStyle.Bold, false);
+        _sub = HudStyle.Text(12, HudStyle.Muted);
+        _label = HudStyle.Text(14, HudStyle.Ink);
+        _big = HudStyle.Text(18, Color.white, FontStyle.Bold);
+        _small = HudStyle.Text(12, HudStyle.Muted);
+        _log = HudStyle.Text(13, new Color(0.84f, 0.88f, 0.93f));
+        _mono = HudStyle.Text(13, HudStyle.Hex("#f8b56b"), FontStyle.Normal, false, HudStyle.Mono);
+        _evalHead = HudStyle.Text(15, Color.white, FontStyle.Bold, false);
+        _btn = HudStyle.Button();
+        _btnSmall = HudStyle.Button(); _btnSmall.fontSize = 12; _btnSmall.fixedHeight = 26;
+
+        _banner = Boxed(HudStyle.Panel(10, new Color(0.05f, 0.27f, 0.38f, 0.95f)), 15, Color.white, FontStyle.Normal, true);
+        _banner.alignment = TextAnchor.UpperLeft;
+        _tag = Boxed(HudStyle.Panel(9, new Color(0.03f, 0.05f, 0.08f, 0.82f)), 13, Color.white, FontStyle.Bold, false);
+        _tag.padding = new RectOffset(10, 10, 4, 5);
+        _cupTag = Boxed(HudStyle.Panel(9, HudStyle.Accent), 14, HudStyle.Dark, FontStyle.Bold, false);
+        _cupTag.padding = new RectOffset(10, 10, 4, 5);
+        _bubble = Boxed(HudStyle.Panel(12, Color.white), 15, HudStyle.Dark, FontStyle.Normal, true);
+        _bubble.padding = new RectOffset(14, 14, 9, 10);
+        _pillState = Boxed(HudStyle.Panel(9, new Color(0.10f, 0.33f, 0.20f, 0.95f)), 13, HudStyle.Good, FontStyle.Bold, false);
+        _pillState.padding = new RectOffset(10, 10, 4, 5);
+        _pillScript = Boxed(HudStyle.Panel(9, new Color(0.42f, 0.26f, 0.07f, 0.95f)), 13, HudStyle.Warn, FontStyle.Bold, false);
+        _pillScript.padding = new RectOffset(10, 10, 4, 5);
+        _bubbleTail = HudStyle.Tail(Color.white);
+        _cupTail = HudStyle.Tail(HudStyle.Accent);
     }
 
+    static GUIStyle Boxed(GUIStyle s, int size, Color text, FontStyle style, bool wrap)
+    {
+        s.font = HudStyle.UI; s.fontSize = size; s.fontStyle = style; s.wordWrap = wrap; s.richText = true;
+        s.normal.textColor = text; s.alignment = TextAnchor.MiddleCenter; s.clipping = TextClipping.Overflow;
+        return s;
+    }
+
+    // ------------------------------------------------------------------ drawing
     void OnGUI()
     {
         if (Suppress) return;
         InitStyles();
-        _scale = Mathf.Clamp(Mathf.Min(Screen.height / 900f, Screen.width / 1500f), 0.6f, 2f);
+        _scale = HudStyle.Scale;
         GUI.matrix = Matrix4x4.Scale(new Vector3(_scale, _scale, 1f));
         float W = Screen.width / _scale, H = Screen.height / _scale;
 
-        WorldTags();
-        if (hidden)
+        SceneLabels();
+        switch (view)
         {
-            GUI.Label(new Rect(12, 8, 300, 22), "press H to show the panels", _small);
-            return;
+            case View.Hidden:
+                GUI.Label(new Rect(14, 10, 400, 20), "H: show the panels", _small);
+                return;
+            case View.Presentation:
+                PresentationCard();
+                break;
+            default:
+                LeftPanel(H);
+                RightPanel(W, H);
+                break;
         }
-        LeftPanel(H);
-        RightPanel(W, H);
         AwayBanner(W);
-        if (eval.Running || eval.Results.Count > 0) EvalPanel(W, H);
-        else if (commandEval != null && (commandEval.Running || commandEval.Results.Count > 0)) CommandEvalPanel(W, H);
+        if (EvalPanelShown) EvalPanel(W, H);
     }
 
     void LeftPanel(float H)
     {
         var b = dc.Active; var ws = WorldState.I;
-        GUILayout.BeginArea(new Rect(12, 12, 310, H - 24));
+        GUILayout.BeginArea(new Rect(12, 12, 316, H - 24));
         GUILayout.BeginVertical(_panel);
         GUILayout.Label("DIGITAL ROOMMATE", _title);
-        GUILayout.Label("Language commands · persistent world state", _small);
-        GUILayout.Space(6);
-        GUILayout.Label($"<b>Controller:</b> {b.AgentName}", Rich(_label));
-        GUILayout.Label($"<b>Doing:</b> {b.CurrentAction}", Rich(_label));
-        GUILayout.Label($"<b>You:</b> {(ws.PlayerHome ? "home" : "<color=#f6b26b>away (out of view)</color>")}", Rich(_label));
-        GUILayout.Label($"<b>Cleanup:</b> {(dc.autonomousCleanup ? "on its own while you're away (or when asked)" : "only when you ask")}", Rich(_label));
-        GUILayout.Label($"pickups failed {b.FailedPickups} · re-plans {b.Replans} · collisions {dc.body.Collisions} · t {b.Elapsed:0.0}s", _small);
+        GUILayout.Label("Language commands · persistent world state", _sub);
+        GUILayout.Space(8);
+        RobotPill();
+        GUILayout.Space(4);
+        GUILayout.Label($"<b>Doing:</b> {Esc(Plain.Capital(b.CurrentAction))}", _label);
+        GUILayout.Label($"<b>You:</b> {(ws.PlayerHome ? "home" : Col(HudStyle.WarnHex, "out (the robot can't see you)"))}", _label);
+        GUILayout.Label($"<b>Cleanup:</b> {(dc.autonomousCleanup ? "on its own while you're out, or when asked" : "only when you ask")}", _label);
+        GUILayout.Label($"failed pickups {b.FailedPickups} · re-plans {b.Replans} · collisions {dc.body.Collisions} · {b.Elapsed:0}s", _small);
         if (b.Finished)
-            GUILayout.Label(dc.SceneSuccess ? "<color=#7ee787><b>Loop complete ✓ cup is clean in the sink</b></color>"
-                                            : "<color=#ff7b72><b>Loop FAILED ✗ cup is not clean in the sink</b></color>", Rich(_label));
-        GUILayout.Label($"state record matches scene: {(dc.StateMatches ? "<color=#7ee787>yes</color>" : "<color=#ff7b72>NO</color>")}", Rich(_small));
+            GUILayout.Label(dc.SceneSuccess ? Col(HudStyle.GoodHex, "<b>Done ✓ the cup is clean in the sink</b>")
+                                            : Col(HudStyle.BadHex, "<b>Failed ✗ the cup is not clean in the sink</b>"), _label);
+        GUILayout.Label($"World-state record matches the scene: {(dc.StateMatches ? Col(HudStyle.GoodHex, "yes") : Col(HudStyle.BadHex, "<b>no</b>"))}", _small);
+
+        GUILayout.Space(10);
+        GUI.enabled = !dc.EvalRunning;
+        if (Btn(ws.PlayerHome ? "Step out" : "Come home", "O")) dc.ToggleOut();
+        if (Btn("Ask: \"clean up your cup\"", "C")) dc.AskCleanup();
+        if (Btn("Someone else moves the cup", "P")) dc.PerturbCup(null);
+        GUILayout.BeginHorizontal();
+        if (Btn("Reset", "R")) dc.ResetEpisode();
+        GUILayout.Space(6);
+        if (Btn("New layout", "L")) dc.RandomizeLayout(Random.Range(0, 100000));
+        GUILayout.EndHorizontal();
+        if (Btn(dc.useBaseline ? "Switch to state-driven" : "Switch to scripted baseline", "B")) { dc.useBaseline = !dc.useBaseline; dc.ResetEpisode(); }
+        if (Btn(dc.autonomousCleanup ? "Only clean up when asked" : "Clean up on its own", "M")) dc.autonomousCleanup = !dc.autonomousCleanup;
+        if (Btn("Switch camera", "Tab")) dc.ObserverOverride = !dc.ObserverOverride;
 
         GUILayout.Space(8);
-        GUI.enabled = !dc.EvalRunning;
-        if (GUILayout.Button(ws.PlayerHome ? "Step out   [O]" : "Come home   [O]", _btn)) dc.ToggleOut();
-        if (GUILayout.Button("Ask: \"clean up your cup\"   [C]", _btn)) dc.AskCleanup();
-        if (GUILayout.Button("Move the cup (someone else)   [P]", _btn)) dc.PerturbCup(null);
+        GUILayout.Label("EVALUATION", _section);
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Reset   [R]", _btn)) dc.ResetEpisode();
-        if (GUILayout.Button("Random layout   [L]", _btn)) dc.RandomizeLayout(Random.Range(0, 100000));
-        GUILayout.EndHorizontal();
-        if (GUILayout.Button(dc.useBaseline ? "Switch to state-driven   [B]" : "Switch to scripted baseline   [B]", _btn)) { dc.useBaseline = !dc.useBaseline; dc.ResetEpisode(); }
-        if (GUILayout.Button(dc.autonomousCleanup ? "Mode: ask-only   [M]" : "Mode: autonomous   [M]", _btn)) dc.autonomousCleanup = !dc.autonomousCleanup;
-        if (GUILayout.Button("Toggle camera   [Tab]", _btn)) dc.ObserverOverride = !dc.ObserverOverride;
+        if (Btn("Cleanup ×10", null)) eval.Run(10);
         GUILayout.Space(6);
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Run eval ×10", _btn)) eval.Run(10);
-        if (GUILayout.Button("Run eval ×30", _btn)) eval.Run(30);
+        if (Btn("Cleanup ×30", null)) eval.Run(30);
         GUILayout.EndHorizontal();
-        if (commandEval != null && GUILayout.Button("Run language eval ×16", _btn)) commandEval.Run(16);
+        if (commandEval != null && Btn("Language commands ×16", null)) commandEval.Run(16);
         GUI.enabled = true;
-        if (eval.Running && GUILayout.Button("Stop eval", _btn)) eval.Stop();
-        if (commandEval != null && commandEval.Running && GUILayout.Button("Stop language eval", _btn)) commandEval.Stop();
+        if (eval.Running && Btn("Stop the evaluation", null)) eval.Stop();
+        if (commandEval != null && commandEval.Running && Btn("Stop the evaluation", null)) commandEval.Stop();
 
-        if (showHelp) GUILayout.Label("Enter type a request · WASD walk · right-mouse look · Tab overhead · H hide panels", _small);
+        if (showHelp)
+        {
+            GUILayout.Space(6);
+            GUILayout.Label("Enter talk · WASD walk · right mouse look · H presentation view", _small);
+        }
         GUILayout.EndVertical();
         GUILayout.EndArea();
     }
@@ -106,17 +175,57 @@ public class DemoHUD : MonoBehaviour
     void RightPanel(float W, float H)
     {
         var ws = WorldState.I;
-        GUILayout.BeginArea(new Rect(W - 342, 12, 330, H - 24));
+        GUILayout.BeginArea(new Rect(W - 348, 12, 336, H - 24));
         GUILayout.BeginVertical(_panel);
         GUILayout.Label("WORLD STATE", _title);
-        GUILayout.Label("updated after every action · saved to world_state.json", _small);
+        GUILayout.Label("The robot's record of the cup, saved to world_state.json", _sub);
+        GUILayout.Space(4);
         GUILayout.Label(ws.ToJson(ws.Get("cup")), _mono);
-        GUILayout.Space(8);
-        GUILayout.Label("EVENT LOG", _title);
-        foreach (var line in ws.Log.Skip(Mathf.Max(0, ws.Log.Count - 9)))
-            GUILayout.Label(line, _small);
+        GUILayout.Space(10);
+        GUILayout.Label("WHAT HAPPENED", _title);
+        foreach (var line in ws.Log.Skip(Mathf.Max(0, ws.Log.Count - 10)))
+            GUILayout.Label(LogLine(line), _log);
         GUILayout.EndVertical();
         GUILayout.EndArea();
+    }
+
+    /// Presentation view: one card in the corner instead of the two panels.
+    void PresentationCard()
+    {
+        var b = dc.Active; var cup = dc.cup;
+        string believed = b.BelievedCupLocation, actual = cup.ActualLocation;
+        bool right = believed == actual;
+
+        GUILayout.BeginArea(new Rect(14, 14, 340, 640));
+        GUILayout.BeginVertical(_panel);
+        GUILayout.Label("DIGITAL ROOMMATE", _titleSmall);
+        GUILayout.Space(2);
+        RobotPill();
+        GUILayout.Space(10);
+        GUILayout.Label("WHERE THE ROBOT THINKS YOUR CUP IS", _section);
+        GUILayout.Label($"{Plain.Capital(Plain.At(believed))}{Status(b.BelievedCupState)}", _big);
+        GUILayout.Space(6);
+        GUILayout.Label("WHERE IT REALLY IS", _section);
+        GUILayout.Label($"{Plain.Capital(Plain.At(actual))}{Status(cup.StatusString)}", _big);
+        GUILayout.Space(4);
+        GUILayout.Label(right ? Col(HudStyle.GoodHex, "✓ The robot is right") : Col(HudStyle.BadHex, "<b>✗ The robot's belief is out of date</b>"), _label);
+        if (!WorldState.I.PlayerHome) GUILayout.Label(Col(HudStyle.WarnHex, "You are out: the robot can't see you"), _label);
+        GUILayout.Space(8);
+        GUILayout.Label("Enter talk · P someone moves the cup · B switch robot · Tab camera · H panels", _small);
+        GUILayout.EndVertical();
+        GUILayout.EndArea();
+    }
+
+    static string Status(string s) => string.IsNullOrEmpty(s) ? "" : $"<color={HudStyle.MutedHex}> · {s}</color>";
+
+    void RobotPill()
+    {
+        bool scripted = dc.useBaseline;
+        var c = new GUIContent(scripted ? "Scripted baseline" : "State-driven roommate");
+        var st = scripted ? _pillScript : _pillState;
+        var size = st.CalcSize(c);
+        var r = GUILayoutUtility.GetRect(size.x, size.y, GUILayout.ExpandWidth(false));
+        GUI.Box(r, c, st);
     }
 
     void AwayBanner(float W)
@@ -124,52 +233,125 @@ public class DemoHUD : MonoBehaviour
         var ws = WorldState.I;
         if (!ws.PlayerHome || Time.time - ws.LastReturnTime > 10f) return;
         string body = ws.LastAwaySummary.Count == 0
-            ? "Nothing changed while you were away."
-            : "While you were away:\n• " + string.Join("\n• ", ws.LastAwaySummary);
-        var r = new Rect(W * 0.5f - 230, 14, 460, 0);
-        r.height = _banner.CalcHeight(new GUIContent(body), r.width) + 6;
+            ? "Nothing changed while you were out."
+            : "<b>While you were out:</b>\n• " + string.Join("\n• ", ws.LastAwaySummary.Select(s => Esc(Plain.Capital(s))));
+        var r = new Rect(W * 0.5f - 240, 14, 480, 0);
+        r.height = _banner.CalcHeight(new GUIContent(body), r.width);
         GUI.Box(r, body, _banner);
     }
 
+    /// Eval results, at the bottom in the command box's place, with the CSV's file name (not its full path).
     void EvalPanel(float W, float H)
     {
-        string txt = eval.Running
-            ? $"Running evaluation… {eval.Done}/{eval.Total} episodes (×{eval.timeScale} speed)\n\n{eval.Summary()}"
-            : $"Evaluation results ({eval.Results.Count} episodes)\n\n{eval.Summary()}\nCSV: {eval.LastCsv}";
-        var r = new Rect(W * 0.5f - 320, H - 330, 640, 196); // above the command box
-        GUI.Box(r, "", _panel);
-        GUI.Label(new Rect(r.x + 12, r.y + 8, r.width - 24, r.height - 16), txt, _mono);
-        if (!eval.Running && GUI.Button(new Rect(r.xMax - 70, r.y + 6, 60, 22), "close")) eval.Results.Clear();
+        bool cleanup = CleanupEvalShown;
+        bool running = cleanup ? eval.Running : commandEval.Running;
+        string name = cleanup ? "Cleanup evaluation" : "Language evaluation";
+        string head = running
+            ? $"{name}: running {(cleanup ? eval.Done : commandEval.Done)}/{(cleanup ? eval.Total : commandEval.Total)} episodes (×{(cleanup ? eval.timeScale : commandEval.timeScale)} speed)"
+            : $"{name}: {(cleanup ? eval.Results.Count : commandEval.Results.Count)} episodes";
+        string body = (cleanup ? eval.Summary() : commandEval.Summary()).Trim('\n', '\r');
+        string csv = cleanup ? eval.LastCsv : commandEval.LastCsv;
+        string foot = running || string.IsNullOrEmpty(csv) ? "" : $"Saved as {Path.GetFileName(csv)}";
+
+        var bodySize = body.Length > 0 ? _mono.CalcSize(new GUIContent(body)) : Vector2.zero;
+        float w = Mathf.Clamp(bodySize.x + 56f, 520f, W - 40f);
+        float h = 12 + 26 + 8 + bodySize.y + (foot.Length > 0 ? 26 : 0) + 12;
+        var r = new Rect(W * 0.5f - w * 0.5f, H - 12 - h, w, h);
+        GUI.Box(r, GUIContent.none, _panel);
+        GUI.Label(new Rect(r.x + 16, r.y + 12, w - 120, 26), head, _evalHead);
+        if (body.Length > 0) GUI.Label(new Rect(r.x + 16, r.y + 46, w - 32, bodySize.y), body, _mono);
+        if (foot.Length > 0) GUI.Label(new Rect(r.x + 16, r.yMax - 12 - 22, w - 32, 22), foot, _small);
+        if (!running && GUI.Button(new Rect(r.xMax - 86, r.y + 10, 72, 26), "Close", _btnSmall))
+        {
+            if (cleanup) eval.Results.Clear(); else commandEval.Results.Clear();
+        }
     }
 
-    void CommandEvalPanel(float W, float H)
-    {
-        var ce = commandEval;
-        string txt = ce.Running
-            ? $"Running language evaluation… {ce.Done}/{ce.Total} episodes (×{ce.timeScale} speed)\n\n{ce.Summary()}"
-            : $"Language evaluation ({ce.Results.Count} episodes)\n\n{ce.Summary()}\nCSV: {ce.LastCsv}";
-        var r = new Rect(W * 0.5f - 340, H - 330, 680, 196);
-        GUI.Box(r, "", _panel);
-        GUI.Label(new Rect(r.x + 12, r.y + 8, r.width - 24, r.height - 16), txt, _mono);
-        if (!ce.Running && GUI.Button(new Rect(r.xMax - 70, r.y + 6, 60, 22), "close")) ce.Results.Clear();
-    }
-
-    void WorldTags()
+    // ------------------------------------------------------------------ labels in the scene
+    /// The robot's label (what it's doing) with its speech bubble above, and an accent pin on the cup.
+    /// The robot's labels move out of the way when they would cover the cup's.
+    void SceneLabels()
     {
         var cam = dc.observerCam.enabled ? dc.observerCam : dc.playerCam;
-        Tag(cam, dc.body.transform.position + Vector3.up * 2.15f, dc.Active.CurrentAction);
-        if (dc.cup.HeldBy == null) Tag(cam, dc.cup.transform.position + Vector3.up * 0.75f, $"cup · {dc.cup.StatusString}");
+        if (cam == null) return;
+        var b = dc.Active;
+
+        Rect cupRect = default;
+        GUIContent cupText = null;
+        if (dc.cup.HeldBy == null && Project(cam, dc.cup.transform.position + Vector3.up * 0.14f, out var cp))
+        {
+            cupText = new GUIContent($"Cup · {dc.cup.StatusString}");
+            var sz = _cupTag.CalcSize(cupText);
+            cupRect = new Rect(cp.x - sz.x * 0.5f, cp.y - 10f - sz.y, sz.x, sz.y);
+        }
+
+        if (Project(cam, dc.body.transform.position + Vector3.up * 1.95f, out var rp))
+        {
+            var tagText = new GUIContent(Plain.Capital(b.CurrentAction));
+            var tsz = _tag.CalcSize(tagText);
+            var tagRect = new Rect(rp.x - tsz.x * 0.5f, rp.y - tsz.y, tsz.x, tsz.y);
+
+            float age = Time.time - b.SpeechTime;
+            bool speaking = !string.IsNullOrEmpty(b.Speech) && age < SpeechSeconds;
+            Rect bubbleRect = default;
+            GUIContent bubbleText = null;
+            if (speaking)
+            {
+                bubbleText = new GUIContent(b.Speech);
+                float w = Mathf.Min(_bubble.CalcSize(bubbleText).x + 6f, 300f);   // slack so a one-liner doesn't wrap
+                float h = _bubble.CalcHeight(bubbleText, w);
+                bubbleRect = new Rect(rp.x - w * 0.5f, tagRect.y - 12f - h, w, h);
+            }
+
+            if (cupText != null)
+            {
+                var group = speaking ? Union(tagRect, bubbleRect) : tagRect;
+                var keepOut = new Rect(cupRect.x - 4, cupRect.y - 4, cupRect.width + 8, cupRect.height + 18);
+                if (group.Overlaps(keepOut))
+                {
+                    float dy = group.center.y <= keepOut.center.y ? keepOut.yMin - group.yMax : keepOut.yMax - group.yMin;
+                    tagRect.y += dy; bubbleRect.y += dy;
+                }
+            }
+
+            GUI.Box(tagRect, tagText, _tag);
+            if (speaking)
+            {
+                var prev = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01((SpeechSeconds - age) / 0.5f));
+                GUI.Box(bubbleRect, bubbleText, _bubble);
+                GUI.DrawTexture(new Rect(bubbleRect.center.x - 9f, bubbleRect.yMax - 1f, 18f, 10f), _bubbleTail);
+                GUI.color = prev;
+            }
+        }
+
+        if (cupText != null)
+        {
+            GUI.Box(cupRect, cupText, _cupTag);
+            GUI.DrawTexture(new Rect(cupRect.center.x - 9f, cupRect.yMax - 1f, 18f, 10f), _cupTail);
+        }
     }
 
-    void Tag(Camera cam, Vector3 world, string text)
+    bool Project(Camera cam, Vector3 world, out Vector2 gui)
     {
         var s = cam.WorldToScreenPoint(world);
-        if (s.z <= 0) return;
-        var c = new GUIContent(" " + text + " ");
-        var size = _tag.CalcSize(c);
-        float x = s.x / _scale, y = (Screen.height - s.y) / _scale;
-        GUI.Label(new Rect(x - size.x / 2, y - size.y / 2, size.x, size.y), c, _tag);
+        gui = new Vector2(s.x / _scale, (Screen.height - s.y) / _scale);
+        return s.z > 0f;
     }
 
-    static GUIStyle Rich(GUIStyle s) { s.richText = true; return s; }
+    static Rect Union(Rect a, Rect b) => Rect.MinMaxRect(Mathf.Min(a.xMin, b.xMin), Mathf.Min(a.yMin, b.yMin),
+                                                         Mathf.Max(a.xMax, b.xMax), Mathf.Max(a.yMax, b.yMax));
+
+    // ------------------------------------------------------------------ helpers
+    bool Btn(string text, string key) =>
+        GUILayout.Button(key == null ? text : $"{text}   <color={HudStyle.MutedHex}>{key}</color>", _btn);
+
+    static string LogLine(string line)
+    {
+        int i = line.IndexOf("  ");
+        return i < 0 ? Esc(line) : $"<color=#8392a8>{line.Substring(0, i)}</color>  {Esc(line.Substring(i + 2))}";
+    }
+
+    static string Col(string hex, string s) => $"<color={hex}>{s}</color>";
+    static string Esc(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace("<", "‹").Replace(">", "›");
 }

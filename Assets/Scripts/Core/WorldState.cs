@@ -57,13 +57,26 @@ public class WorldState : MonoBehaviour
 
         if (changed)
         {
-            string msg = from != null && from != location
-                ? $"{id}: {from} → {location} ({status}) by {movedBy}"
-                : $"{id}: {location} ({status}) by {movedBy}";
-            AddLog(msg);
-            if (!PlayerHome && movedBy != "init") _awayChanges.Add(msg);
+            string msg = Describe(id, from, location, status, movedBy);
+            if (msg != null) AddLog(msg);
+            if (msg != null && !PlayerHome && movedBy != "init") _awayChanges.Add(msg);
         }
         Save();
+    }
+
+    /// A record change in words: "Someone else moved the cup from the table to the desk".
+    static string Describe(string id, string from, string to, string status, string by)
+    {
+        string thing = Plain.Name(id);
+        string who = by == "roommate" ? "the roommate" : by == "someone else" ? "someone else" : by == "you" ? "you" : by;
+        if (by == "init") return id == "cup" ? $"the {thing} starts {Plain.At(to)} ({status})" : null; // layout records: no log line
+        if (from != null && from != to)
+        {
+            if (to == "hand") return $"{who} picked up the {thing} {(from == "sink" ? "from the sink" : $"from the {Plain.Name(from)}")}";
+            if (from == "hand") return $"{who} put the {thing} {Plain.At(to)}";
+            return $"{who} moved the {thing} from the {Plain.Name(from)} to the {Plain.Name(to)}";
+        }
+        return status == "dirty" ? $"the {thing} is dirty now" : status == "clean" ? $"the {thing} is clean again" : $"the {thing} is {status} now";
     }
 
     /// Keep the position of a carried object current without logging.
@@ -77,7 +90,7 @@ public class WorldState : MonoBehaviour
         var r = Get(id);
         if (r == null || r.seen) return;
         r.seen = true;
-        if (r.movedBy != "init" && r.location != "hand") AddLog($"you: noticed {id} @ {r.location}");
+        if (r.movedBy != "init" && r.location != "hand") AddLog($"you noticed the {Plain.Name(id)} {Plain.At(r.location)}");
         Save();
     }
 
@@ -85,7 +98,7 @@ public class WorldState : MonoBehaviour
     {
         if (home == PlayerHome) return;
         PlayerHome = home;
-        AddLog(home ? "you: came home" : "you: stepped out (out of view)");
+        AddLog(home ? "you came home" : "you stepped out");
         if (home)
         {
             LastAwaySummary = new List<string>(_awayChanges);
@@ -97,7 +110,8 @@ public class WorldState : MonoBehaviour
     public void AddLog(string s)
     {
         if (QuietLog) return;
-        Log.Add($"[{Time.timeSinceLevelLoad,6:0.0}] {s}");
+        int t = Mathf.FloorToInt(Time.timeSinceLevelLoad);
+        Log.Add($"{t / 60}:{t % 60:00}  {Plain.Capital(s)}");
         if (Log.Count > 60) Log.RemoveAt(0);
     }
 
@@ -109,7 +123,7 @@ public class WorldState : MonoBehaviour
         sb.Append($"  \"object\":   \"{r.id}\",\n");
         sb.Append($"  \"location\": \"{r.location}\",\n");
         sb.Append($"  \"status\":   \"{r.status}\",\n");
-        sb.Append($"  \"moved_by\": \"{r.movedBy}\",\n");
+        sb.Append($"  \"moved_by\": \"{(r.movedBy == "init" ? "setup" : r.movedBy)}\",\n");
         sb.Append($"  \"seen\":     {(r.seen ? "true" : "false")}\n");
         sb.Append("}");
         return sb.ToString();

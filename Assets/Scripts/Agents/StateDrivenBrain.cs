@@ -76,7 +76,7 @@ public class StateDrivenBrain : RoommateBrain
                 GoToAnchor("table"),
                 Drink(),
                 PlaceOn("table"),
-                Do("leave cup on table", () => { _thirsty = false; DrinkDone = true; })),
+                Do("leaving the cup on the table", () => { _thirsty = false; DrinkDone = true; })),
 
             Idle());
     }
@@ -91,7 +91,7 @@ public class StateDrivenBrain : RoommateBrain
             () =>
             {
                 target = CupRec.position;
-                Say($"walk to cup @ {CupRec.location}");
+                Say($"walking to the cup {Plain.At(CupRec.location)}");
                 body.MoveTo(target);
             },
             () =>
@@ -102,8 +102,8 @@ public class StateDrivenBrain : RoommateBrain
                 {
                     target = r.position;
                     Replans++;
-                    WS.AddLog($"roommate: re-plan → cup is now @ {r.location}");
-                    Say($"re-plan: walk to cup @ {r.location}");
+                    WS.AddLog($"roommate: the cup moved, so I re-planned (it is {Plain.At(r.location)} now)");
+                    Say($"re-planning: the cup is {Plain.At(r.location)} now");
                     body.MoveTo(target);
                 }
                 return body.Arrived ? BTStatus.Success : BTStatus.Running;
@@ -114,7 +114,7 @@ public class StateDrivenBrain : RoommateBrain
     {
         Vector3 target = Vector3.zero;
         return new BTAction("pick up cup",
-            () => { target = CupRec.position; Say("reach for cup"); body.StartReach(Up(target)); },
+            () => { target = CupRec.position; Say("picking up the cup"); body.StartReach(Up(target)); },
             () =>
             {
                 if (Holding) { body.EndReach(); return BTStatus.Success; }
@@ -135,7 +135,7 @@ public class StateDrivenBrain : RoommateBrain
     BTNode GoToAnchor(string id)
     {
         return new BTAction($"walk to {id}",
-            () => { Say($"walk to {id}"); body.MoveTo(Anchor.Get(id).PlacePos); },
+            () => { Say($"walking to the {Plain.Name(id)}"); body.MoveTo(Anchor.Get(id).PlacePos); },
             () => body.Arrived ? BTStatus.Success : BTStatus.Running);
     }
 
@@ -143,7 +143,7 @@ public class StateDrivenBrain : RoommateBrain
     {
         Vector3 p = Vector3.zero;
         return new BTAction($"put cup on {id}",
-            () => { p = Anchor.Get(id).PlacePos; Say($"put cup on {id}"); body.StartReach(Up(p, 0.12f)); },
+            () => { p = Anchor.Get(id).PlacePos; Say($"putting the cup {Plain.At(id)}"); body.StartReach(Up(p, 0.12f)); },
             () =>
             {
                 if (!Holding) { body.EndReach(); return BTStatus.Failure; }

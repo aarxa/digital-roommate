@@ -30,17 +30,28 @@ public abstract partial class RoommateBrain : MonoBehaviour
     public virtual void BeginEpisode()
     {
         DrinkDone = false; Finished = false; FailedPickups = 0; Replans = 0;
-        CleanupRequested = false; StartTime = Time.time; EndTime = -1f; CurrentAction = "start";
+        CleanupRequested = false; StartTime = Time.time; EndTime = -1f; CurrentAction = "starting";
+        Speech = null; SpeechTime = -100f;
         body.Collisions = 0;
         ClearCommands();
     }
 
     protected void Say(string action) { CurrentAction = action; }
 
+    /// What the robot last said out loud (shown as a speech bubble above it for a few seconds).
+    public string Speech { get; private set; }
+    public float SpeechTime { get; private set; } = -100f;
+    public void Speak(string line) { Speech = Plain.Sentence(line); SpeechTime = Time.time; }
+
+    /// Where this roommate believes the cup is, and in what state (the presentation view shows this next to the truth).
+    public virtual string BelievedCupLocation { get { var r = WS.Get(cup.id); return r != null ? r.location : null; } }
+    public string BelievedCupState => BelievedCupStatus;
+
     protected void Finish(string why)
     {
         Finished = true; EndTime = Time.time; CurrentAction = why;
         body.Stop(); body.EndReach(); body.SetHandOverride(null);
         WS.AddLog($"roommate: {why}");
+        Speak(why.Split('(')[0]);
     }
 }

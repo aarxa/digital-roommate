@@ -36,6 +36,9 @@ public abstract partial class RoommateBrain
 
     public bool HasCommand => _hasCmd || _queue.Count > 0;
     public bool CommandRunning => _hasCmd;
+    public int QueuedCount => _queue.Count;
+    /// The next waiting command; only valid while QueuedCount > 0.
+    public ActionCommand NextQueued => _queue.Peek();
     public CommandOutcome LastOutcome { get; private set; }
     public int CommandsDone { get; private set; }
     public event System.Action<CommandOutcome> CommandFinished;
@@ -116,7 +119,8 @@ public abstract partial class RoommateBrain
         _cmd = c; _hasCmd = true; _phase = 0; _phaseT = 0f; _cmdT0 = Time.time;
         _grabbed = false; _attempts = 0; _fp0 = FailedPickups; _rp0 = Replans;
         body.Stop(); body.EndReach(); body.SetHandOverride(null); body.SetGaze(null);
-        WS.AddLog($"roommate: on it {c.ToJson()}");
+        WS.AddLog($"roommate: on it ({Describe(c)})");
+        Speak("on it");
 
         switch (c.Action)
         {
@@ -133,14 +137,17 @@ public abstract partial class RoommateBrain
                 if (!ResolveDestination(c)) { EndCommand(false, $"I don't know where {Pretty(c.Destination)} is"); return; }
                 if (body.Held == cup) { _grabbed = true; _phase = 2; }
                 else if (!Believe()) { EndCommand(false, "I don't know where the cup is"); return; }
-                Say($"{(c.Action == ActionType.Bring ? "bring" : "put")} the cup → {Pretty(_destLoc)}");
+                Say(c.Action == ActionType.Bring ? "bringing you your cup" : $"putting the cup {At(_destLoc, false)}");
                 if (_phase == 0) body.MoveTo(_goal);
                 else body.MoveTo(_dest);
                 return;
 
             default:
                 if (!Believe()) { EndCommand(false, $"I don't know where the {Pretty(c.Target)} is"); return; }
-                Say($"{c.Action.ToString().ToLowerInvariant()} {(c.Action == ActionType.Find ? "your" : "at the")} {Pretty(c.Target)}");
+                Say(c.Action == ActionType.Find ? $"looking for your {Pretty(c.Target)}"
+                  : c.Action == ActionType.Look ? $"looking at the {Pretty(c.Target)}"
+                  : c.Action == ActionType.Point ? $"pointing at the {Pretty(c.Target)}"
+                  : $"reaching for the {Pretty(c.Target)}");
                 if (c.Action == ActionType.Reach) body.MoveTo(_goal);
                 return;
         }
@@ -155,7 +162,7 @@ public abstract partial class RoommateBrain
         if (!TryBelieve(_cmd.Target, out var p, out var loc)) return;
         if ((p - _goal).sqrMagnitude < 0.04f) return;
         _goal = p; _goalLoc = loc; Replans++;
-        WS.AddLog($"roommate: re-plan → {Pretty(_cmd.Target)} is now @ {Pretty(loc)}");
+        WS.AddLog($"roommate: the {Pretty(_cmd.Target)} moved, so I re-planned (it is {At(loc, false)} now)");
         if (walking) body.MoveTo(_goal);
     }
 
@@ -206,7 +213,8 @@ public abstract partial class RoommateBrain
         float err = Vector3.Angle(_goal - body.EyePosition, actual - body.EyePosition);
         var o = Outcome(err < AimTolerance);
         o.AimErrorDeg = err; o.BeliefMatched = actualLoc == _goalLoc;
-        Report(o, err < AimTolerance ? $"looked at the {Pretty(_cmd.Target)}" : $"looked at the wrong spot ({err:0}° off)");
+        Report(o, err < AimTolerance ? $"looked at the {Pretty(_cmd.Target)}" : $"looked at the wrong spot ({err:0}° off)",
+               $"that's the {Pretty(_cmd.Target)}");
     }
 
     void StepPoint()
@@ -228,7 +236,8 @@ public abstract partial class RoommateBrain
         string msg = _cmd.Action == ActionType.Find
             ? (ok ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : $"I said {At(_goalLoc)}, but it is {At(actualLoc)}")
             : (ok ? $"pointed at the {Pretty(_cmd.Target)}" : $"pointed at the wrong spot ({err:0}° off)");
-        Report(o, msg);
+        // It says what it believes, right or wrong; the panel shows whether it was right.
+        Report(o, msg, _cmd.Action == ActionType.Find ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : $"the {Pretty(_cmd.Target)} is over there");
     }
 
     void StepReach()
@@ -239,7 +248,8 @@ public abstract partial class RoommateBrain
         float err = Vector3.Distance(body.hand.position, actual);
         var o = Outcome(err < ReachTolerance);
         o.ReachErrorM = err; o.BeliefMatched = actualLoc == _goalLoc;
-        Report(o, err < ReachTolerance ? $"reached the {Pretty(_cmd.Target)}" : $"reached for an empty spot ({err:0.00} m off)");
+        Report(o, err < ReachTolerance ? $"reached the {Pretty(_cmd.Target)}" : $"reached for an empty spot ({err:0.00} m off)",
+               $"there's the {Pretty(_cmd.Target)}");
     }
 
     void StepCarry()
@@ -274,7 +284,7 @@ public abstract partial class RoommateBrain
                         _phase = 0; _phaseT = 0f; body.MoveTo(_goal); // look again where the record says
                         return;
                     }
-                    else { Report(Outcome(false), "couldn't find the cup to pick up"); return; }
+                    else { Report(Outcome(false), "couldn't find the cup to pick up", "I couldn't find your cup"); return; }
                 }
                 body.MoveTo(_dest); Next();
                 return;
@@ -294,7 +304,7 @@ public abstract partial class RoommateBrain
                 var o = Outcome(ok);
                 o.BeliefMatched = _grabbed;
                 string did = _cmd.Action == ActionType.Bring ? $"brought your cup to the {Pretty(_destLoc)}" : $"put the cup {At(_destLoc)}";
-                Report(o, ok ? did : $"thinks it {did}, but it never picked the cup up");
+                Report(o, ok ? did : $"thinks it {did}, but it never picked the cup up", $"done, I {did}");
                 return;
         }
     }
@@ -305,10 +315,11 @@ public abstract partial class RoommateBrain
         FailedPickups = FailedPickups - _fp0, Replans = Replans - _rp0,
     };
 
-    void Report(CommandOutcome o, string detail)
+    /// detail: what happened (HUD and eval CSV). speech: what the robot says, which is what it believes.
+    void Report(CommandOutcome o, string detail, string speech = null)
     {
         o.Detail = detail;
-        Publish(o);
+        Publish(o, speech);
     }
 
     void EndCommand(bool success, string detail, bool deferred = false)
@@ -318,19 +329,39 @@ public abstract partial class RoommateBrain
         Publish(o);
     }
 
-    void Publish(CommandOutcome o)
+    void Publish(CommandOutcome o, string speech = null)
     {
         _hasCmd = false;
         body.EndReach(); body.SetHandOverride(null); body.SetGaze(null);
         LastOutcome = o; CommandsDone++;
         Say(o.Detail);
+        Speak(speech ?? o.Detail);
         WS.AddLog($"roommate: {o.Detail}");
         CommandFinished?.Invoke(o);
     }
 
     static string Pretty(string id) => RoommateKeywordParser.Pretty(id);
 
-    /// "in the sink", "on the desk", "in my hand", "on the floor".
-    static string At(string loc) =>
-        loc == "hand" ? "in my hand" : loc == "sink" ? "in the sink" : $"on the {Pretty(loc)}";
+    /// "in the sink", "on the desk", "in my hand" (the robot speaking) or "in the robot's hand".
+    static string At(string loc, bool robotSpeaking = true) => Plain.At(loc, robotSpeaking);
+
+    /// A parsed command in words: "find your cup", "put the cup in the sink", "bring you the cup".
+    public static string Describe(ActionCommand c)
+    {
+        string t = Pretty(c.Target);
+        switch (c.Action)
+        {
+            case ActionType.Find: return $"find your {t}";
+            case ActionType.Look: return $"look at the {t}";
+            case ActionType.Point: return $"point at the {t}";
+            case ActionType.Reach: return $"reach for the {t}";
+            case ActionType.Clean: return $"clean the {t}";
+            case ActionType.Reset: return "stop";
+            case ActionType.Bring:
+                return c.Destination == RoommateKeywordParser.PlayerId || string.IsNullOrEmpty(c.Destination)
+                    ? $"bring you the {t}" : $"bring the {t} to the {Pretty(c.Destination)}";
+            case ActionType.Put: return $"put the {t} {Plain.At(c.Destination)}";
+            default: return c.Action.ToString().ToLowerInvariant();
+        }
+    }
 }

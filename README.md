@@ -45,7 +45,7 @@ Press **Enter**, type, press **Enter** again (**Esc** cancels, **Up/Down** recal
 | `look at the cup then point at the desk` | two commands | runs them in order |
 | `stop` | `{"action":"reset"}` | cancels |
 
-The panel above the box shows the payload and the result (✓/✗ with the aim or reach error).
+The panel above the box shows what it understood (in words, plus the JSON payload in the full view) and the result (✓/✗ with the aim or reach error). A request typed while the robot is busy shows as **Queued** until it starts. The robot also answers in a speech bubble above its head.
 
 The **keyword parser** is the baseline. Like Look at That's, it has no synonyms and no pronouns, so *"wash my mug"* or *"put it away"* fail. That's the gap the LLM parser is meant to close.
 
@@ -61,8 +61,8 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 | **M** | autonomous cleanup while away ⇄ ask-only |
 | **R** / **L** | reset / random layout |
 | **Tab** | overhead observer camera |
-| **H** | hide panels |
-| HUD buttons | everything above, plus **Run eval ×10 / ×30** and **Run language eval ×16** |
+| **H** | cycle the views: full panels → presentation (one card: which robot, where it thinks the cup is, where it really is) → hidden. Start the app with `-present` to open in the presentation view |
+| HUD buttons | everything above, plus the evals: **Cleanup ×10 / ×30** and **Language commands ×16** |
 
 ## How it works
 

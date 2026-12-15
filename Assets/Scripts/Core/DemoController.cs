@@ -120,7 +120,7 @@ public class DemoController : MonoBehaviour
         ws.Clear();
         ws.Set(cup.id, "counter", "clean", "init", cup.transform.position);
         ws.Set("table", $"({table.position.x:0.0}, {table.position.z:0.0})", "in place", "init", table.position);
-        ws.AddLog($"episode start: {Active.AgentName}");
+        ws.AddLog($"new run with the {(useBaseline ? "scripted baseline" : "state-driven roommate")}");
 
         Active.enabled = true;
         Active.AutonomousCleanup = autonomousCleanup;
@@ -159,7 +159,7 @@ public class DemoController : MonoBehaviour
     /// Someone else moves the cup to a different surface (the "cup moved while you are away" case).
     public bool PerturbCup(System.Random rng)
     {
-        if (cup.HeldBy != null) { WorldState.I.AddLog("(can't move the cup: roommate is holding it)"); return false; }
+        if (cup.HeldBy != null) { WorldState.I.AddLog("can't move the cup: the roommate is holding it"); return false; }
         string[] options = { "desk", "coffee_table", "counter", "table" };
         string current = cup.ActualLocation;
         string pick;
