@@ -14,7 +14,7 @@ This project merges two course projects:
 
 ```
 "put my cup in the sink" ─► parser ─► {"action":"put","target":"cup","destination":"sink"}
-                           (keyword now, LLM next)                    │
+                       (keyword or Claude LLM, F8)                    │
                                                                       ▼
             world state resolves "my cup" (where it actually is, even if someone moved it)
                                                                       │
@@ -51,6 +51,15 @@ The panel above the box shows what it understood (in words, plus the JSON payloa
 
 The **keyword parser** is the baseline. Like Look at That's, it has no synonyms and no pronouns, so *"wash my mug"* or *"put it away"* fail. That's the gap the LLM parser is meant to close.
 
+### Keyword or LLM parser
+
+**F8** (or the HUD button) switches between the keyword parser and the **cloud LLM parser** (`Language/RoommateLlmParser.cs`, Claude `claude-opus-5-5` at low effort). The panels show which one is active. While Claude is thinking, the box says *understanding… (asking Claude)*. Requests typed meanwhile wait their turn.
+
+- **API key:** set `ANTHROPIC_API_KEY`, or put the key on the first line of `anthropic_api_key.txt` in the project folder (next to the `.exe` in a Windows build). That file is gitignored. Never commit a key. With a key, the app starts on the LLM parser; without one, on the keyword parser.
+- **No key, no network, a timeout, a refusal or an unreadable reply:** the keyword parser answers instead and the panel says so in orange. Evals turn this fallback off, so an LLM score is always the LLM's own.
+- **What Claude sees:** the typed sentence, the list of things in the apartment (`cup`, `sink`, `counter`, `desk`, `table`, `coffee_table`, `couch`, `you`), the keyword parser's own verb table and object words, and three facts about the apartment (one cup, the robot drinks from it, the sink is where it belongs). Neither the test sentences nor the paraphrased eval commands are in the prompt. Structured outputs force the reply into the payload schema with enums of the real ids, and the reply is checked again with the keyword parser's rules (only the cup can be carried or cleaned, `put` needs a place), so an unknown action or id is an error, never a guess.
+- `ANTHROPIC_BASE_URL` overrides the API host (used to test against a local mock server).
+
 ## Other controls
 
 | Key | Action |
@@ -63,8 +72,9 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 | **M** | autonomous cleanup while away ⇄ ask-only |
 | **R** / **L** | reset / random layout |
 | **Tab** | overhead observer camera |
+| **F8** | switch parser: keyword ⇄ Claude (LLM) |
 | **H** | cycle the views: full panels → presentation (one card: which robot, where it thinks the cup is, where it really is) → hidden. Start the app with `-present` to open in the presentation view |
-| HUD buttons | everything above, plus the evals: **Cleanup ×10 / ×30** and **Language commands ×16** |
+| HUD buttons | everything above, plus the evals: **Cleanup ×10 / ×30**, **Language commands ×16** (with a button to switch canonical ⇄ paraphrased commands) and **Parse test** (the 24 test sentences on the active parser) |
 
 ## How it works
 
@@ -72,18 +82,19 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 - **State-driven roommate** (`Agents/StateDrivenBrain.cs`): a behavior tree with priorities **Do what you asked › Clean up › Have a drink › Relax**. Before each action it reads the world state, and it re-plans if the record changes mid-action.
 - **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. It believes only its own steps (where it last put the cup) and never reads the record. If its gripper closes on nothing, it has no step for that, so it says so and stops.
 - **Commands** (`Agents/RoommateBrain.Commands.cs`): one shared executor for look / point / find / reach / put / bring / clean, so the **only** difference between the two controllers is where they believe things are.
-- **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (24 parse test cases). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
+- **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateLlmParser` (Claude through the Messages API, same payload), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (24 parse test cases). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
 - **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): two legs with a procedural gait (the step cycle follows how far the body moved; two-bone IK per leg keeps the stance foot planted), an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
 - **Navigation**: the NavMesh keeps 0.5 m clear of furniture, every furniture box is a Not Walkable area and the step height is 0.2 m, so the robot walks around the couch and tables, never over them. Touching any furniture or wall counts as a collision (`Core/Prop.cs`).
 
 ## Evaluation
 
-Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`.
+Both runners use randomized layouts and give both controllers the same layouts, commands and cup moves. CSVs go to `EvalResults/`. The language eval parses each command once, before the robot runs, and gives both controllers that same payload. Add `-parser llm` to any headless language run to use the LLM parser; file names say which parser ran (`parse_eval_llm_…`, `commands_eval_keyword_…`). Each language row has the intended aim error (`aim_err_deg`: where the robot meant to look or point vs. the real object) and where its head and arm really point once settled (`actual_gaze_err_deg`, `actual_point_err_deg`). A row succeeds only if the parser read the command as intended (`intent_correct`) and the robot then did it. A misread command that the robot carries out still counts as a failure.
 
 | Eval | Run in Play mode | Run headless (built app) |
 |---|---|---|
 | Cleanup loop: N layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 100` |
-| Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half | **Run language eval ×16** | `DigitalRoommate -batchmode -autoeval-commands 80` |
+| Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half; canonical commands or the same requests paraphrased | **Language commands ×16** | `DigitalRoommate -batchmode -autoeval-commands 80 [-commands paraphrase]` |
+| Parse test only: the 24 test sentences, no robot | **Parse test** | `DigitalRoommate -batchmode -autoeval-parse -parser llm` |
 
 ### Final results (Dec 14, legged robot)
 
@@ -122,14 +133,14 @@ Caveats: when someone moves the cup, the world state is told directly; the roomm
 | Folder | What |
 |---|---|
 | `Assets/Scripts/` | Digital Roommate: `Core/`, `Agents/`, `Player/`, `Eval/`, and `Language/` (the merge) |
-| `Assets/Editor/` | `SceneBuilder.cs` builds the whole apartment from code; `BuildPlayer.cs` builds the macOS app |
-| `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. |
+| `Assets/Editor/` | `SceneBuilder.cs` builds the whole apartment from code; `BuildPlayer.cs` builds the macOS app and the Windows app (**Digital Roommate ▸ Build Windows App**, for headless evals on a PC) |
+| `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. Updated to Look at That's final version: cloud LLM parser `Scripts/Parsing/LlmCommandParser.cs` (Claude, keyword fallback, **F8** in its scene), fixed gaze settle time, and an evaluation that runs both parsers. |
 | `EvalResults/` | CSVs from every eval run |
 | `Capture/` | screenshots, the final demo video (`language_demo.mp4`) and the Nov 17 video |
 
 ## Next
 
-- **LLM parser:** an `ICommandParser` that calls a cloud LLM and returns the same payload. Score it on `RoommateCommandTestSet` against the keyword parser, then run the language eval with it to fill the 2×2 (keyword vs LLM parser × scripted vs world state).
+- **LLM parser results (#3, #4):** the parser and the paraphrased command set are in. What's left needs an API key: `-autoeval-commands 80 -parser llm`, with and without `-commands paraphrase`, fills the Claude rows of the parser × controller table and scores Claude on `RoommateCommandTestSet` (`parse_eval_llm_….csv`).
 - **Perception-driven beliefs:** the roommate learns the cup moved only by seeing it. Today the world state is told directly when someone moves it.
 
 ## Credits

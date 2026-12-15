@@ -1,3 +1,6 @@
+// AI USAGE: Written with assistance from Claude (Anthropic, Claude Code).
+// The team reviewed, tested and can explain this file.
+
 namespace LookAtThat
 {
     public struct TestCase

@@ -22,6 +22,7 @@ public static class In
             case KeyCode.Space: return Key.Space;
             case KeyCode.Escape: return Key.Escape;
             case KeyCode.LeftShift: return Key.LeftShift;
+            case KeyCode.F8: return Key.F8;
         }
         return Key.None;
     }

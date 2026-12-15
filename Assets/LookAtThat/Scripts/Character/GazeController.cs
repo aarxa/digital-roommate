@@ -1,3 +1,6 @@
+// AI USAGE: Written with assistance from Claude (Anthropic, Claude Code).
+// The team reviewed, tested and can explain this file.
+
 using UnityEngine;
 
 namespace LookAtThat
@@ -114,6 +117,7 @@ namespace LookAtThat
         {
             Vector3 dir = Vector3.forward;
             float dist = 2f, angVel, distVel;
+            int closeFrames;
             public bool Settled { get; private set; }
 
             public void Snap(Vector3 origin, Vector3 point)
@@ -122,6 +126,7 @@ namespace LookAtThat
                 dist = Mathf.Max(d.magnitude, 0.05f);
                 dir = d / dist;
                 angVel = distVel = 0f;
+                closeFrames = 3;
                 Settled = true;
             }
 
@@ -134,7 +139,12 @@ namespace LookAtThat
                 float next = Mathf.SmoothDamp(angle, 0f, ref angVel, time, Mathf.Infinity, dt);
                 dir = Vector3.RotateTowards(dir, want, Mathf.Max(0f, angle - next) * Mathf.Deg2Rad, 0f).normalized;
                 dist = Mathf.SmoothDamp(dist, m, ref distVel, time, Mathf.Infinity, dt);
-                Settled = next < 0.3f && Mathf.Abs(angVel) < 3f && Mathf.Abs(dist - m) < 0.01f;
+                // Settled = within 0.3 deg and 1 cm of the goal for 3 frames in a row. No velocity test:
+                // near 0 deg, float noise in Vector3.Angle makes SmoothDamp's velocity flicker above any
+                // small threshold, which used to leave the settle timer stuck on "moving (gaze)".
+                bool close = next < 0.3f && Mathf.Abs(dist - m) < 0.01f;
+                closeFrames = close ? closeFrames + 1 : 0;
+                Settled = closeFrames >= 3;
             }
 
             public Vector3 Point(Vector3 origin) => origin + dir * dist;

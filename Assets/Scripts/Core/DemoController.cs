@@ -60,13 +60,25 @@ public class DemoController : MonoBehaviour
         }
 
         // Headless language eval: Player -batchmode -autoeval-commands N → typed commands on N layouts.
+        // Add -parser llm for the cloud LLM parser (needs ANTHROPIC_API_KEY or anthropic_api_key.txt), and
+        // -commands paraphrase to type the paraphrased commands instead of the canonical ones (issue #4).
         int j = System.Array.IndexOf(args, "-autoeval-commands");
         if (j >= 0)
         {
             int n = j + 1 < args.Length && int.TryParse(args[j + 1], out var v) ? v : 16;
             var ce = GetComponent<CommandEvalRunner>();
+            int s = System.Array.IndexOf(args, "-commands");
+            ce.useParaphrases = s >= 0 && s + 1 < args.Length && args[s + 1].ToLowerInvariant().StartsWith("para");
             ce.quitWhenDone = true;
             ce.Run(n);
+        }
+
+        // Headless parse test: Player -batchmode -autoeval-parse [-parser llm] → the parse test set only, CSV, quit.
+        if (System.Array.IndexOf(args, "-autoeval-parse") >= 0)
+        {
+            var ce = GetComponent<CommandEvalRunner>();
+            ce.quitWhenDone = true;
+            ce.RunParseOnly();
         }
     }
 
