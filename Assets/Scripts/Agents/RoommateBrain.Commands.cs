@@ -147,9 +147,9 @@ public abstract partial class RoommateBrain
             default:
                 if (!Believe()) { EndCommand(false, $"I don't know where the {Pretty(c.Target)} is"); return; }
                 Say(c.Action == ActionType.Find ? $"looking for your {Pretty(c.Target)}"
-                  : c.Action == ActionType.Look ? $"looking at the {Pretty(c.Target)}"
-                  : c.Action == ActionType.Point ? $"pointing at the {Pretty(c.Target)}"
-                  : $"reaching for the {Pretty(c.Target)}");
+                  : c.Action == ActionType.Look ? $"looking at {The(c.Target)}"
+                  : c.Action == ActionType.Point ? $"pointing at {The(c.Target)}"
+                  : $"reaching for {The(c.Target)}");
                 if (c.Action == ActionType.Reach) body.MoveTo(_goal);
                 return;
         }
@@ -215,8 +215,8 @@ public abstract partial class RoommateBrain
         float err = Vector3.Angle(_goal - body.EyePosition, actual - body.EyePosition);
         var o = Outcome(err < AimTolerance);
         o.AimErrorDeg = err; o.GazeErrorDeg = GazeError(actual); o.BeliefMatched = actualLoc == _goalLoc;
-        Report(o, err < AimTolerance ? $"looked at the {Pretty(_cmd.Target)}" : $"looked at the wrong spot ({err:0}° off)",
-               $"that's the {Pretty(_cmd.Target)}");
+        Report(o, err < AimTolerance ? $"looked at {The(_cmd.Target)}" : $"looked at the wrong spot ({err:0}° off)",
+               (IsPerson(_cmd.Target) ? "hi there" : $"that's the {Pretty(_cmd.Target)}"));
     }
 
     void StepPoint()
@@ -238,9 +238,9 @@ public abstract partial class RoommateBrain
         o.PointErrorDeg = err; o.GazeErrorDeg = GazeError(actual); o.BeliefMatched = matched;
         string msg = _cmd.Action == ActionType.Find
             ? (ok ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : $"I said {At(_goalLoc)}, but it is {At(actualLoc)}")
-            : (ok ? $"pointed at the {Pretty(_cmd.Target)}" : $"pointed at the wrong spot ({err:0}° off)");
+            : (ok ? $"pointed at {The(_cmd.Target)}" : $"pointed at the wrong spot ({err:0}° off)");
         // It says what it believes, right or wrong; the panel shows whether it was right.
-        Report(o, msg, _cmd.Action == ActionType.Find ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : $"the {Pretty(_cmd.Target)} is over there");
+        Report(o, msg, _cmd.Action == ActionType.Find ? $"your {Pretty(_cmd.Target)} is {At(_goalLoc)}" : (IsPerson(_cmd.Target) ? "you're right there" : $"the {Pretty(_cmd.Target)} is over there"));
     }
 
     void StepReach()
@@ -251,8 +251,8 @@ public abstract partial class RoommateBrain
         float err = Vector3.Distance(body.hand.position, actual);
         var o = Outcome(err < ReachTolerance);
         o.ReachErrorM = err; o.BeliefMatched = actualLoc == _goalLoc;
-        Report(o, err < ReachTolerance ? $"reached the {Pretty(_cmd.Target)}" : $"reached for an empty spot ({err:0.00} m off)",
-               $"there's the {Pretty(_cmd.Target)}");
+        Report(o, err < ReachTolerance ? $"reached {The(_cmd.Target)}" : $"reached for an empty spot ({err:0.00} m off)",
+               (IsPerson(_cmd.Target) ? "there you are" : $"there's the {Pretty(_cmd.Target)}"));
     }
 
     void StepCarry()
@@ -354,6 +354,12 @@ public abstract partial class RoommateBrain
 
     static string Pretty(string id) => RoommateKeywordParser.Pretty(id);
 
+    /// You, the person, are a valid target ("look at me").
+    static bool IsPerson(string id) => id == RoommateKeywordParser.PlayerId;
+
+    /// "the desk", or "you" for the person, so the robot never says "looked at the you".
+    static string The(string id) => IsPerson(id) ? "you" : "the " + Pretty(id);
+
     /// "in the sink", "on the desk", "in my hand" (the robot speaking) or "in the robot's hand".
     static string At(string loc, bool robotSpeaking = true) => Plain.At(loc, robotSpeaking);
 
@@ -364,9 +370,9 @@ public abstract partial class RoommateBrain
         switch (c.Action)
         {
             case ActionType.Find: return $"find your {t}";
-            case ActionType.Look: return $"look at the {t}";
-            case ActionType.Point: return $"point at the {t}";
-            case ActionType.Reach: return $"reach for the {t}";
+            case ActionType.Look: return $"look at {The(c.Target)}";
+            case ActionType.Point: return $"point at {The(c.Target)}";
+            case ActionType.Reach: return $"reach for {The(c.Target)}";
             case ActionType.Clean: return $"clean the {t}";
             case ActionType.Reset: return "stop";
             case ActionType.Bring:
