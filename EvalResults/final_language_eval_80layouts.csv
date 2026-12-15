@@ -1,161 +1,161 @@
-trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail
-0,2000,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.02,"your cup is on the table"
-0,2000,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.02,"your cup is on the table"
-1,2001,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,55.0,,False,0,0,2.11,"I said on the table, but it is on the desk"
-1,2001,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"your cup is on the desk"
-2,2002,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.95,"pointed at the cup"
-2,2002,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.95,"pointed at the cup"
-3,2003,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,70.9,,False,0,0,2.03,"pointed at the wrong spot (71° off)"
-3,2003,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"pointed at the cup"
-4,2004,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.83,"looked at the cup"
-4,2004,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.83,"looked at the cup"
-5,2005,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,123.4,,False,0,0,1.74,"looked at the wrong spot (123° off)"
-5,2005,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.48,"looked at the cup"
-6,2006,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.040,True,0,0,4.40,"reached the cup"
-6,2006,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.040,True,0,0,4.40,"reached the cup"
-7,2007,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,5.549,False,0,0,3.45,"reached for an empty spot (5.55 m off)"
-7,2007,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.040,True,0,0,1.75,"reached the cup"
-8,2008,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.26,"put the cup in the sink"
-8,2008,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.26,"put the cup in the sink"
-9,2009,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,3.54,"reached on the table, but the cup wasn't there"
-9,2009,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,8.27,"put the cup in the sink"
-10,2010,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,9.91,"put the cup on the desk"
-10,2010,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,9.90,"put the cup on the desk"
-11,2011,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,3.97,"reached on the table, but the cup wasn't there"
-11,2011,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,4.99,"put the cup on the desk"
-12,2012,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.53,"brought your cup to the coffee table"
-12,2012,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.53,"brought your cup to the coffee table"
-13,2013,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,2.72,"reached on the table, but the cup wasn't there"
-13,2013,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,8.26,"brought your cup to the coffee table"
-14,2014,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,13.98,"ok, I'll clean up the cup"
-14,2014,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,11.57,"ok, I'll clean up the cup"
-15,2015,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,3.21,"ok, I'll clean up the cup"
-15,2015,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,9.83,"ok, I'll clean up the cup"
-16,2016,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.96,"your cup is on the table"
-16,2016,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.96,"your cup is on the table"
-17,2017,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,115.7,,False,0,0,2.02,"I said on the table, but it is on the coffee table"
-17,2017,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.69,"your cup is on the coffee table"
-18,2018,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.09,"pointed at the cup"
-18,2018,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.09,"pointed at the cup"
-19,2019,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,39.4,,False,0,0,1.95,"pointed at the wrong spot (39° off)"
-19,2019,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,2.12,"pointed at the cup"
-20,2020,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup"
-20,2020,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup"
-21,2021,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,72.2,,False,0,0,1.85,"looked at the wrong spot (72° off)"
-21,2021,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.73,"looked at the cup"
-22,2022,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.040,True,0,0,4.44,"reached the cup"
-22,2022,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,4.42,"reached the cup"
-23,2023,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,6.516,False,0,0,3.07,"reached for an empty spot (6.52 m off)"
-23,2023,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.040,True,0,0,1.81,"reached the cup"
-24,2024,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.14,"put the cup in the sink"
-24,2024,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.14,"put the cup in the sink"
-25,2025,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.38,"reached on the table, but the cup wasn't there"
-25,2025,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,5.60,"put the cup in the sink"
-26,2026,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,5.84,"put the cup on the desk"
-26,2026,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,5.84,"put the cup on the desk"
-27,2027,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,4.40,"reached on the table, but the cup wasn't there"
-27,2027,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,5.17,"put the cup on the desk"
-28,2028,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,9.32,"brought your cup to the coffee table"
-28,2028,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,9.32,"brought your cup to the coffee table"
-29,2029,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,4.10,"reached on the table, but the cup wasn't there"
-29,2029,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,1.81,"brought your cup to the coffee table"
-30,2030,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,7.51,"ok, I'll clean up the cup"
-30,2030,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,7.51,"ok, I'll clean up the cup"
-31,2031,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,4.37,"ok, I'll clean up the cup"
-31,2031,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,8.23,"ok, I'll clean up the cup"
-32,2032,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.92,"your cup is on the table"
-32,2032,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.92,"your cup is on the table"
-33,2033,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,143.8,,False,0,0,2.09,"I said on the table, but it is on the coffee table"
-33,2033,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.52,"your cup is on the coffee table"
-34,2034,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"pointed at the cup"
-34,2034,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"pointed at the cup"
-35,2035,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,71.2,,False,0,0,2.04,"pointed at the wrong spot (71° off)"
-35,2035,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"pointed at the cup"
-36,2036,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.75,"looked at the cup"
-36,2036,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.75,"looked at the cup"
-37,2037,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,35.3,,False,0,0,1.79,"looked at the wrong spot (35° off)"
-37,2037,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"looked at the cup"
-38,2038,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.03,"reached the cup"
-38,2038,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.03,"reached the cup"
-39,2039,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,9.560,False,0,0,4.60,"reached for an empty spot (9.56 m off)"
-39,2039,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.039,True,0,0,3.75,"reached the cup"
-40,2040,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.96,"put the cup in the sink"
-40,2040,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.96,"put the cup in the sink"
-41,2041,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.44,"reached on the table, but the cup wasn't there"
-41,2041,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,7.95,"put the cup in the sink"
-42,2042,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.64,"put the cup on the desk"
-42,2042,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.64,"put the cup on the desk"
-43,2043,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,1.85,"reached on the table, but the cup wasn't there"
-43,2043,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,5.06,"put the cup on the desk"
-44,2044,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,6.22,"brought your cup to the coffee table"
-44,2044,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,6.23,"brought your cup to the coffee table"
-45,2045,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,2.84,"reached on the table, but the cup wasn't there"
-45,2045,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,1.77,"brought your cup to the coffee table"
-46,2046,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.51,"ok, I'll clean up the cup"
-46,2046,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.51,"ok, I'll clean up the cup"
-47,2047,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,2.10,"ok, I'll clean up the cup"
-47,2047,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,9.87,"ok, I'll clean up the cup"
-48,2048,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.08,"your cup is on the table"
-48,2048,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.08,"your cup is on the table"
-49,2049,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,129.5,,False,0,0,1.91,"I said on the table, but it is on the coffee table"
-49,2049,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.69,"your cup is on the coffee table"
-50,2050,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.99,"pointed at the cup"
-50,2050,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.99,"pointed at the cup"
-51,2051,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,19.7,,False,0,0,2.04,"pointed at the wrong spot (20° off)"
-51,2051,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,2.13,"pointed at the cup"
-52,2052,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.87,"looked at the cup"
-52,2052,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.87,"looked at the cup"
-53,2053,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,90.2,,False,0,0,1.75,"looked at the wrong spot (90° off)"
-53,2053,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.74,"looked at the cup"
-54,2054,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.28,"reached the cup"
-54,2054,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.28,"reached the cup"
-55,2055,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,5.818,False,0,0,3.22,"reached for an empty spot (5.82 m off)"
-55,2055,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.040,True,0,0,1.69,"reached the cup"
-56,2056,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.98,"put the cup in the sink"
-56,2056,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.99,"put the cup in the sink"
-57,2057,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.10,"reached on the table, but the cup wasn't there"
-57,2057,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,5.87,"put the cup in the sink"
-58,2058,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,10.44,"put the cup on the desk"
-58,2058,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,10.44,"put the cup on the desk"
-59,2059,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,3.17,"reached on the table, but the cup wasn't there"
-59,2059,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,3.69,"put the cup on the desk"
-60,2060,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,8.29,"brought your cup to the coffee table"
-60,2060,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,8.29,"brought your cup to the coffee table"
-61,2061,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,3.85,"reached on the table, but the cup wasn't there"
-61,2061,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,1.81,"brought your cup to the coffee table"
-62,2062,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,10.30,"ok, I'll clean up the cup"
-62,2062,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,6.86,"ok, I'll clean up the cup"
-63,2063,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,3.70,"ok, I'll clean up the cup"
-63,2063,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,7.36,"ok, I'll clean up the cup"
-64,2064,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"your cup is on the table"
-64,2064,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"your cup is on the table"
-65,2065,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,118.5,,False,0,0,2.03,"I said on the table, but it is on the coffee table"
-65,2065,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.68,"your cup is on the coffee table"
-66,2066,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.91,"pointed at the cup"
-66,2066,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.91,"pointed at the cup"
-67,2067,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,89.5,,False,0,0,2.07,"pointed at the wrong spot (90° off)"
-67,2067,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.84,"pointed at the cup"
-68,2068,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup"
-68,2068,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup"
-69,2069,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,23.0,,False,0,0,1.89,"looked at the wrong spot (23° off)"
-69,2069,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"looked at the cup"
-70,2070,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.040,True,0,0,3.55,"reached the cup"
-70,2070,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.55,"reached the cup"
-71,2071,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,4.143,False,0,0,3.41,"reached for an empty spot (4.14 m off)"
-71,2071,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.037,True,0,0,4.20,"reached the cup"
-72,2072,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.05,"put the cup in the sink"
-72,2072,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.04,"put the cup in the sink"
-73,2073,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.03,"reached on the table, but the cup wasn't there"
-73,2073,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,8.23,"put the cup in the sink"
-74,2074,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.43,"put the cup on the desk"
-74,2074,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.43,"put the cup on the desk"
-75,2075,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,3.32,"reached on the table, but the cup wasn't there"
-75,2075,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,5.15,"put the cup on the desk"
-76,2076,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.05,"brought your cup to the coffee table"
-76,2076,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.05,"brought your cup to the coffee table"
-77,2077,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,3.28,"reached on the table, but the cup wasn't there"
-77,2077,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,6.72,"brought your cup to the coffee table"
-78,2078,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.34,"ok, I'll clean up the cup"
-78,2078,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.16,"ok, I'll clean up the cup"
-79,2079,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,4.42,"ok, I'll clean up the cup"
-79,2079,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,9.91,"ok, I'll clean up the cup"
+trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail,parser,parse_ms,actual_gaze_err_deg,actual_point_err_deg,command_set,intent_correct
+0,2000,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.02,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+0,2000,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.02,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+1,2001,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,55.0,,False,0,0,2.11,"I said on the table, but it is on the desk","keyword parser",0.0,56.4,55.0,canonical,True
+1,2001,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"your cup is on the desk","keyword parser",0.0,0.0,0.0,canonical,True
+2,2002,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.95,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+2,2002,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.95,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+3,2003,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,70.9,,False,0,0,2.03,"pointed at the wrong spot (71° off)","keyword parser",0.0,73.5,70.9,canonical,True
+3,2003,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+4,2004,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.83,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+4,2004,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.84,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+5,2005,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,123.4,,False,0,0,1.74,"looked at the wrong spot (123° off)","keyword parser",0.0,123.4,,canonical,True
+5,2005,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.48,"looked at the cup","keyword parser",0.0,5.3,,canonical,True
+6,2006,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.038,True,0,0,4.40,"reached the cup","keyword parser",0.0,,,canonical,True
+6,2006,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.040,True,0,0,4.40,"reached the cup","keyword parser",0.0,,,canonical,True
+7,2007,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,5.549,False,0,0,3.45,"reached for an empty spot (5.55 m off)","keyword parser",0.0,,,canonical,True
+7,2007,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.040,True,0,0,1.75,"reached the cup","keyword parser",0.0,,,canonical,True
+8,2008,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.26,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+8,2008,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.26,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+9,2009,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,3.54,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+9,2009,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,8.27,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+10,2010,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,9.90,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+10,2010,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,9.91,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+11,2011,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,3.97,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+11,2011,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,4.99,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+12,2012,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.53,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+12,2012,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.53,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+13,2013,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,2.72,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+13,2013,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,8.26,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+14,2014,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,13.90,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+14,2014,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,11.58,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+15,2015,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,3.21,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+15,2015,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,9.83,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+16,2016,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.96,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+16,2016,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.96,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+17,2017,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,115.7,,False,0,0,2.02,"I said on the table, but it is on the coffee table","keyword parser",0.0,113.4,115.7,canonical,True
+17,2017,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.69,"your cup is on the coffee table","keyword parser",0.0,9.5,0.0,canonical,True
+18,2018,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.09,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+18,2018,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.09,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+19,2019,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,39.4,,False,0,0,1.95,"pointed at the wrong spot (39° off)","keyword parser",0.0,41.1,39.4,canonical,True
+19,2019,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,2.12,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+20,2020,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+20,2020,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+21,2021,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,72.2,,False,0,0,1.85,"looked at the wrong spot (72° off)","keyword parser",0.0,72.2,,canonical,True
+21,2021,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.72,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+22,2022,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,4.44,"reached the cup","keyword parser",0.0,,,canonical,True
+22,2022,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,4.44,"reached the cup","keyword parser",0.0,,,canonical,True
+23,2023,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,6.516,False,0,0,3.07,"reached for an empty spot (6.52 m off)","keyword parser",0.0,,,canonical,True
+23,2023,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.039,True,0,0,1.81,"reached the cup","keyword parser",0.0,,,canonical,True
+24,2024,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.14,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+24,2024,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.14,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+25,2025,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.38,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+25,2025,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,5.60,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+26,2026,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,5.84,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+26,2026,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,5.84,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+27,2027,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,4.40,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+27,2027,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,5.17,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+28,2028,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,9.31,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+28,2028,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,9.32,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+29,2029,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,4.10,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+29,2029,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,1.81,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+30,2030,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,7.51,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+30,2030,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,7.51,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+31,2031,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,4.37,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+31,2031,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,8.23,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+32,2032,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.92,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+32,2032,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.92,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+33,2033,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,143.8,,False,0,0,2.09,"I said on the table, but it is on the coffee table","keyword parser",0.0,137.3,143.8,canonical,True
+33,2033,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.52,"your cup is on the coffee table","keyword parser",0.0,0.0,0.0,canonical,True
+34,2034,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+34,2034,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+35,2035,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,71.2,,False,0,0,2.04,"pointed at the wrong spot (71° off)","keyword parser",0.0,72.3,71.2,canonical,True
+35,2035,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.93,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+36,2036,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.75,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+36,2036,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.75,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+37,2037,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,35.3,,False,0,0,1.79,"looked at the wrong spot (35° off)","keyword parser",0.0,35.3,,canonical,True
+37,2037,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+38,2038,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.03,"reached the cup","keyword parser",0.0,,,canonical,True
+38,2038,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.03,"reached the cup","keyword parser",0.0,,,canonical,True
+39,2039,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,9.560,False,0,0,4.60,"reached for an empty spot (9.56 m off)","keyword parser",0.0,,,canonical,True
+39,2039,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.037,True,0,0,3.75,"reached the cup","keyword parser",0.0,,,canonical,True
+40,2040,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.96,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+40,2040,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.96,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+41,2041,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.74,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+41,2041,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,7.96,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+42,2042,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.64,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+42,2042,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.64,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+43,2043,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,1.85,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+43,2043,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,5.05,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+44,2044,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,6.22,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+44,2044,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,6.22,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+45,2045,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,2.83,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+45,2045,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,1.77,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+46,2046,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.51,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+46,2046,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.51,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+47,2047,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,2.10,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+47,2047,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,9.87,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+48,2048,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.08,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+48,2048,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.08,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+49,2049,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,129.5,,False,0,0,1.91,"I said on the table, but it is on the coffee table","keyword parser",0.0,122.1,129.5,canonical,True
+49,2049,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.69,"your cup is on the coffee table","keyword parser",0.0,7.7,0.0,canonical,True
+50,2050,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.99,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+50,2050,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.99,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+51,2051,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,19.7,,False,0,0,2.04,"pointed at the wrong spot (20° off)","keyword parser",0.0,21.5,19.7,canonical,True
+51,2051,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,2.14,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+52,2052,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.87,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+52,2052,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.87,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+53,2053,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,90.2,,False,0,0,1.75,"looked at the wrong spot (90° off)","keyword parser",0.0,90.2,,canonical,True
+53,2053,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.75,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+54,2054,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.28,"reached the cup","keyword parser",0.0,,,canonical,True
+54,2054,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.28,"reached the cup","keyword parser",0.0,,,canonical,True
+55,2055,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,5.818,False,0,0,3.22,"reached for an empty spot (5.82 m off)","keyword parser",0.0,,,canonical,True
+55,2055,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.040,True,0,0,1.69,"reached the cup","keyword parser",0.0,,,canonical,True
+56,2056,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.98,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+56,2056,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.99,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+57,2057,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.10,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+57,2057,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,5.87,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+58,2058,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,10.44,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+58,2058,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,10.44,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+59,2059,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,3.17,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+59,2059,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,3.69,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+60,2060,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,8.29,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+60,2060,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,8.29,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+61,2061,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,3.85,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+61,2061,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,1.81,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+62,2062,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,10.30,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+62,2062,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,6.86,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+63,2063,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,3.69,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+63,2063,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,7.36,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+64,2064,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+64,2064,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,False,True,0.0,,True,0,0,2.03,"your cup is on the table","keyword parser",0.0,0.0,0.0,canonical,True
+65,2065,scripted,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,False,118.5,,False,0,0,2.03,"I said on the table, but it is on the coffee table","keyword parser",0.0,116.9,118.5,canonical,True
+65,2065,state_driven,"where's my cup?","{""action"":""find"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.68,"your cup is on the coffee table","keyword parser",0.0,5.8,0.0,canonical,True
+66,2066,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.91,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+66,2066,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.91,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+67,2067,scripted,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,False,89.5,,False,0,0,2.07,"pointed at the wrong spot (90° off)","keyword parser",0.0,92.0,89.5,canonical,True
+67,2067,state_driven,"point at my cup","{""action"":""point"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.84,"pointed at the cup","keyword parser",0.0,0.0,0.0,canonical,True
+68,2068,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+68,2068,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,False,True,0.0,,True,0,0,1.85,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+69,2069,scripted,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,False,23.0,,False,0,0,1.89,"looked at the wrong spot (23° off)","keyword parser",0.0,23.0,,canonical,True
+69,2069,state_driven,"look at the cup","{""action"":""look"",""target"":""cup""}",True,True,True,0.0,,True,0,0,1.94,"looked at the cup","keyword parser",0.0,0.0,,canonical,True
+70,2070,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.038,True,0,0,3.55,"reached the cup","keyword parser",0.0,,,canonical,True
+70,2070,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,False,True,,0.039,True,0,0,3.55,"reached the cup","keyword parser",0.0,,,canonical,True
+71,2071,scripted,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,False,,4.143,False,0,0,3.40,"reached for an empty spot (4.14 m off)","keyword parser",0.0,,,canonical,True
+71,2071,state_driven,"reach for the cup","{""action"":""reach"",""target"":""cup""}",True,True,True,,0.038,True,0,0,4.20,"reached the cup","keyword parser",0.0,,,canonical,True
+72,2072,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.05,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+72,2072,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,False,True,,,True,0,0,6.04,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+73,2073,scripted,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,False,,,False,1,0,4.03,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+73,2073,state_driven,"put my cup in the sink","{""action"":""put"",""target"":""cup"",""destination"":""sink""}",True,True,True,,,True,0,0,8.23,"put the cup in the sink","keyword parser",0.0,,,canonical,True
+74,2074,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.43,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+74,2074,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,False,True,,,True,0,0,6.43,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+75,2075,scripted,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,False,,,False,1,0,3.32,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+75,2075,state_driven,"put the cup on the desk","{""action"":""put"",""target"":""cup"",""destination"":""desk""}",True,True,True,,,True,0,0,5.15,"put the cup on the desk","keyword parser",0.0,,,canonical,True
+76,2076,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.05,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+76,2076,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,False,True,,,True,0,0,7.05,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+77,2077,scripted,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,False,,,False,1,0,3.28,"reached on the table, but the cup wasn't there","keyword parser",0.0,,,canonical,True
+77,2077,state_driven,"bring me my cup","{""action"":""bring"",""target"":""cup"",""destination"":""you""}",True,True,True,,,True,0,0,6.72,"brought your cup to the coffee table","keyword parser",0.0,,,canonical,True
+78,2078,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.34,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+78,2078,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,False,True,,,True,0,0,8.16,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+79,2079,scripted,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,False,,,False,0,0,4.42,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True
+79,2079,state_driven,"clean up your cup","{""action"":""clean"",""target"":""cup""}",True,True,True,,,True,0,0,9.91,"ok, I'll clean up the cup","keyword parser",0.0,,,canonical,True

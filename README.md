@@ -96,9 +96,9 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 | Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half; canonical commands or the same requests paraphrased | **Language commands ×16** | `DigitalRoommate -batchmode -autoeval-commands 80 [-commands paraphrase]` |
 | Parse test only: the 24 test sentences, no robot | **Parse test** | `DigitalRoommate -batchmode -autoeval-parse -parser llm` |
 
-### Final results (Dec 14, legged robot)
+### Final results (Dec 14, legged robot, merged code)
 
-These are the numbers in the paper and the slides. Same layouts and seeds as before; the robot now walks on legs, stays clear of furniture, and the scripted baseline stops after an empty grab instead of miming the rest of its plan.
+These are the numbers in the paper and the slides. All four files come from one build of the merged code (legged robot, LLM parser, head and arm measurement, paraphrased commands). The robot walks on legs, stays clear of furniture, and the scripted baseline stops after an empty grab instead of miming the rest of its plan.
 
 **Cleanup while you're away** (`EvalResults/final_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell):
 
@@ -109,22 +109,35 @@ These are the numbers in the paper and the slides. Same layouts and seeds as bef
 | State-driven | no | **100%** | 0.00 | 0.00 | 100% | 19.7 |
 | State-driven | **yes** | **100%** | 0.00 | 0.00 | 100% | 20.6 (1 re-plan) |
 
-**Typed commands on the robot** (`EvalResults/final_language_eval_80layouts.csv`, 80 layouts). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up), each on 5 layouts with the cup in place and 5 after someone moved it.
+**Typed commands on the robot** (`EvalResults/final_language_eval_80layouts.csv`, 80 layouts, keyword parser). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up), each on 5 layouts with the cup in place and 5 after someone moved it.
 
-| Controller | Cup moved first? | n | Success | Belief matched scene | Mean aim error |
-|---|---|---|---|---|---|
-| Scripted baseline | no | 40 | **100%** | 100% | 0.0° |
-| Scripted baseline | **yes** | 40 | **0%** | 0% | 79.8° |
-| State-driven | no | 40 | **100%** | 100% | 0.0° |
-| State-driven | **yes** | 40 | **100%** | 100% | 0.0° |
+| Controller | Cup moved first? | n | Success | Belief matched scene | Intended aim error | Head (actual gaze) error |
+|---|---|---|---|---|---|---|
+| Scripted baseline | no | 40 | **100%** | 100% | 0.0° | 0.0° |
+| Scripted baseline | **yes** | 40 | **0%** | 0% | 79.8° | 79.4° |
+| State-driven | no | 40 | **100%** | 100% | 0.0° | 0.0° |
+| State-driven | **yes** | 40 | **100%** | 100% | 0.0° | 1.9° (max 9.5°) |
 
 After the move, the scripted roommate answers *"where's my cup?"* with "on the table", points 20–90° off, looks 23–123° off and reaches 4.1–9.6 m from the cup. For put and bring it reaches for the empty table and reports that the cup isn't there. The state-driven roommate gets every command right.
 
+**Where the head and arm really point** (same run). Aim and head errors are means over the look, point and find rows (15 per cell), read after the 1.2–1.4 s hold. The arm's real pointing direction (shoulder → hand) matched where the robot meant to point in all 40 point and find rows. The head is limited like a neck (±55° yaw, 10° up to 35° down), so it can't fully face a cup on the low coffee table from close by: the state-driven roommate's largest head error was 9.5°, still inside the 10° tolerance. The scripted roommate's head error (79.4°) is about its aim error: its head faces where it wrongly believes the cup is.
+
+**Parser × controller** (`EvalResults/final_language_eval_80layouts_paraphrase.csv`). Same 80 layouts, with the 8 requests reworded: "where did my mug go?", "point out my cup", "glance over at the cup", "can you touch your mug?", "drop the cup in the sink", "set the cup down on the desk", "hand me my cup", "tidy up your mess". A row succeeds only if the parser read the request as intended and the robot then did it. Cup in place / cup moved:
+
+| Parser | Commands | Understood as intended | Scripted baseline | State-driven |
+|---|---|---|---|---|
+| Keyword | canonical | 8/8 | 100% / **0%** | 100% / **100%** |
+| Keyword | paraphrased | 3/8 | 38% / **0%** | 38% / **38%** |
+| LLM | canonical | not run yet (needs an API key) | – | – |
+| LLM | paraphrased | not run yet (needs an API key) | – | – |
+
+The keyword parser understood only the rewordings that use words in its tables ("point out", "glance", "set … down"). A request that isn't understood fails for both controllers, whatever the world state knows. For the requests that were understood, the world state still decides: after a move the state-driven roommate did 15/15 and the scripted roommate 0/15.
+
 **Parsing** (`EvalResults/final_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
 
-Older runs (`dec14_*`, `nov17_*`, `midpoint_*`, wheeled robot) are kept for reference; the success pattern is the same in all of them.
+Older runs (`dec14_*`, `nov17_*`, `midpoint_*`, wheeled robot) are kept for reference; the success pattern is the same in all of them. Two cleanup runs of the legged robot, before and after merging the LLM parser work, gave the same outcome in every trial.
 
-Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Aim error" is the angle between where the robot aimed and where the cup really is.
+Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Intended aim error" is the angle between where the robot meant to aim and where the cup really is; the head and arm errors are measured on the rendered pose.
 
 **Regenerating the demo video:** `DigitalRoommate -capture <folder> -language` writes 30 fps frames to `<folder>/frames_language`; encode them with `ffmpeg -framerate 30 -i f%05d.jpg -c:v libx264 -pix_fmt yuv420p language_demo.mp4`.
 
