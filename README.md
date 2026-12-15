@@ -2,7 +2,9 @@
 
 CS 6983 · Physical AI · final project
 
-A robot roommate shares an apartment with you. It uses a cup, leaves it on the table and cleans up later, and now it also follows **typed requests** like *"where's my cup?"*, *"put my cup in the sink"* or *"bring me my cup"*.
+A two-legged robot roommate shares an apartment with you. It uses a cup, leaves it on the table and cleans up later, and it also follows **typed requests** like *"where's my cup?"*, *"put my cup in the sink"* or *"bring me my cup"*.
+
+**Demo video (62 s):** [`Capture/language_demo.mp4`](Capture/language_demo.mp4). The state-driven roommate finds and brings the cup after someone moves it; the scripted baseline, in the same situation, points at the old spot and gives up when it reaches for an empty table.
 
 This project merges two course projects:
 - **Digital Roommate:** the apartment, the robot, the persistent **world state**, the behavior-tree planner, the scripted baseline and the evaluation harness.
@@ -68,10 +70,11 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 
 - **World state** (`Core/WorldState.cs`): one record per object (`object, location, status, moved_by, seen`), updated after every action and saved to `world_state.json`. It also tracks whether you're home and what changed while you were away.
 - **State-driven roommate** (`Agents/StateDrivenBrain.cs`): a behavior tree with priorities **Do what you asked › Clean up › Have a drink › Relax**. Before each action it reads the world state, and it re-plans if the record changes mid-action.
-- **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. For typed commands it uses only its own plan (where it last put the cup) and never reads the record.
+- **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. It believes only its own steps (where it last put the cup) and never reads the record. If its gripper closes on nothing, it has no step for that, so it says so and stops.
 - **Commands** (`Agents/RoommateBrain.Commands.cs`): one shared executor for look / point / find / reach / put / bring / clean, so the **only** difference between the two controllers is where they believe things are.
 - **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (24 parse test cases). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
-- **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): NavMesh walking, an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
+- **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): two legs with a procedural gait (the step cycle follows how far the body moved; two-bone IK per leg keeps the stance foot planted), an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
+- **Navigation**: the NavMesh keeps 0.5 m clear of furniture, every furniture box is a Not Walkable area and the step height is 0.2 m, so the robot walks around the couch and tables, never over them. Touching any furniture or wall counts as a collision (`Core/Prop.cs`).
 
 ## Evaluation
 
@@ -82,24 +85,37 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 | Cleanup loop: N layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 100` |
 | Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half | **Run language eval ×16** | `DigitalRoommate -batchmode -autoeval-commands 80` |
 
-### Results (Dec 14, after the merge)
+### Final results (Dec 14, legged robot)
 
-**Typed commands on the robot** (`EvalResults/dec14_language_eval_80layouts.csv`, 80 layouts). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on 5 layouts with the cup in place and 5 layouts after someone moved it.
+These are the numbers in the paper and the slides. Same layouts and seeds as before; the robot now walks on legs, stays clear of furniture, and the scripted baseline stops after an empty grab instead of miming the rest of its plan.
+
+**Cleanup while you're away** (`EvalResults/final_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell):
+
+| Controller | Cup moved? | Success | Failed pickups | Collisions | Belief matches scene | Time (s) |
+|---|---|---|---|---|---|---|
+| Scripted baseline | no | **100%** | 0.00 | 0.00 | 100% | 19.8 |
+| Scripted baseline | **yes** | **0%** | 1.00 | 0.00 | 0% | 15.3 (stops early) |
+| State-driven | no | **100%** | 0.00 | 0.00 | 100% | 19.7 |
+| State-driven | **yes** | **100%** | 0.00 | 0.00 | 100% | 20.6 (1 re-plan) |
+
+**Typed commands on the robot** (`EvalResults/final_language_eval_80layouts.csv`, 80 layouts). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up), each on 5 layouts with the cup in place and 5 after someone moved it.
 
 | Controller | Cup moved first? | n | Success | Belief matched scene | Mean aim error |
 |---|---|---|---|---|---|
 | Scripted baseline | no | 40 | **100%** | 100% | 0.0° |
-| Scripted baseline | **yes** | 40 | **0%** | 12% | 61.3° |
+| Scripted baseline | **yes** | 40 | **0%** | 0% | 79.8° |
 | State-driven | no | 40 | **100%** | 100% | 0.0° |
 | State-driven | **yes** | 40 | **100%** | 100% | 0.0° |
 
-The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 16–86° off, reaches for an empty spot 4.2–9.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
+After the move, the scripted roommate answers *"where's my cup?"* with "on the table", points 20–90° off, looks 23–123° off and reaches 4.1–9.6 m from the cup. For put and bring it reaches for the empty table and reports that the cup isn't there. The state-driven roommate gets every command right.
 
-**Parsing** (`EvalResults/dec14_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
+**Parsing** (`EvalResults/final_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The LLM parser is meant to close that gap.
 
-**Cleanup loop after the merge** (`EvalResults/dec14_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell): scripted 100% / **0%** (cup in place / moved), state-driven 100% / **100%**. The 30-layout run right after the merge (`dec14_cleanup_eval_30layouts_after_merge.csv`) and the midpoint and Nov 17 runs give the same result, so the merge didn't change the original behavior.
+Older runs (`dec14_*`, `nov17_*`, `midpoint_*`, wheeled robot) are kept for reference; the success pattern is the same in all of them.
 
-Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Aim error" for look commands is the angle between where the robot aimed and where the cup really is, not a measurement of the rendered head pose.
+Caveats: when someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Aim error" is the angle between where the robot aimed and where the cup really is.
+
+**Regenerating the demo video:** `DigitalRoommate -capture <folder> -language` writes 30 fps frames to `<folder>/frames_language`; encode them with `ffmpeg -framerate 30 -i f%05d.jpg -c:v libx264 -pix_fmt yuv420p language_demo.mp4`.
 
 ## Project layout
 
@@ -109,13 +125,12 @@ Caveats: when someone moves the cup, the world state is told directly; the roomm
 | `Assets/Editor/` | `SceneBuilder.cs` builds the whole apartment from code; `BuildPlayer.cs` builds the macOS app |
 | `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. |
 | `EvalResults/` | CSVs from every eval run |
-| `Capture/` | screenshots and the Nov 17 demo video |
+| `Capture/` | screenshots, the final demo video (`language_demo.mp4`) and the Nov 17 video |
 
 ## Next
 
 - **LLM parser:** an `ICommandParser` that calls a cloud LLM and returns the same payload. Score it on `RoommateCommandTestSet` against the keyword parser, then run the language eval with it to fill the 2×2 (keyword vs LLM parser × scripted vs world state).
 - **Perception-driven beliefs:** the roommate learns the cup moved only by seeing it. Today the world state is told directly when someone moves it.
-- Language demo video for the final presentation.
 
 ## Credits
 
