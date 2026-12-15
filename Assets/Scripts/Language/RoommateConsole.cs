@@ -34,6 +34,10 @@ public class RoommateConsole : MonoBehaviour
     public bool Parsing { get; private set; }
     public string PendingText { get; private set; }
 
+    /// Capture tool only: text drawn in the box as if someone were typing it (null = the normal hint).
+    /// Display only; Submit still does the work.
+    public string DemoTyping { get; set; }
+
     readonly List<string> _sent = new List<string>();
     readonly Queue<(string text, System.Action<ParseResult> done)> _waiting = new Queue<(string, System.Action<ParseResult>)>();
     int _generation;
@@ -230,7 +234,7 @@ public class RoommateConsole : MonoBehaviour
     void Close() { Typing = false; In.Blocked = false; GUI.FocusControl(null); }
 
     // ------------------------------------------------------------------ drawing
-    GUIStyle _panel, _box, _text, _hint;
+    GUIStyle _panel, _box, _text, _hint, _typed;
     float _scale = 1f;
 
     void InitStyles()
@@ -281,6 +285,15 @@ public class RoommateConsole : MonoBehaviour
             GUI.SetNextControlName("rm_cmd");
             _input = GUI.TextField(bar, _input, 160, _box);
             if (_focusNext && Event.current.type == EventType.Repaint) { GUI.FocusControl("rm_cmd"); _focusNext = false; }
+        }
+        else if (DemoTyping != null)
+        {
+            if (_typed == null)
+            {
+                _typed = new GUIStyle(_box);
+                _typed.normal.background = _box.focused.background;
+            }
+            GUI.Box(bar, DemoTyping + "▏", _typed);
         }
         else
         {

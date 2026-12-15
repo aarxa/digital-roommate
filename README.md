@@ -2,7 +2,14 @@
 
 CS 6983 · Physical AI · final project
 
-A robot roommate shares an apartment with you. It uses a cup, leaves it on the table and cleans up later, and now it also follows **typed requests** like *"where's my cup?"*, *"put my cup in the sink"* or *"bring me my cup"*.
+A two-legged robot roommate shares an apartment with you. It uses a cup, leaves it on the table and cleans up later, and it also follows **typed requests** like *"where's my cup?"*, *"put my cup in the sink"* or *"bring me my cup"*.
+
+<p align="center">
+  <img src="Capture/roommate.gif" width="520" alt="The two-legged roommate walks to the desk, picks up the cup someone moved there, and brings it to the coffee table">
+</p>
+<p align="center"><i>Someone moved the cup to the desk. Asked to bring it, the roommate walks over, picks it up and brings it back to the coffee table.</i></p>
+
+**Demo video (62 s):** [`Capture/language_demo.mp4`](Capture/language_demo.mp4) (click *View raw* to download it). The state-driven roommate finds and brings the cup after someone moves it; the scripted baseline, in the same situation, points at the old spot and gives up when it reaches for an empty table.
 
 This project merges two course projects:
 - **Digital Roommate:** the apartment, the robot, the persistent **world state**, the behavior-tree planner, the scripted baseline and the evaluation harness.
@@ -84,10 +91,11 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 
 - **World state** (`Core/WorldState.cs`): one record per object (`object, location, status, moved_by, seen`), updated after every action and saved to `world_state.json`. It also tracks whether you're home and what changed while you were away.
 - **State-driven roommate** (`Agents/StateDrivenBrain.cs`): a behavior tree with priorities **Do what you asked › Clean up › Have a drink › Relax**. Before each action it reads the world state, and it re-plans if the record changes mid-action.
-- **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. For typed commands it uses only its own plan (where it last put the cup) and never reads the record.
+- **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. It believes only its own steps (where it last put the cup) and never reads the record. If its gripper closes on nothing, it has no step for that, so it says so and stops.
 - **Commands** (`Agents/RoommateBrain.Commands.cs`): one shared executor for look / point / find / reach / put / bring / clean, so the **only** difference between the two controllers is where they believe things are.
 - **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateLlmParser` (Claude through the Messages API, same payload), `RoommateOllamaParser` (a local model through Ollama, same prompt, schema and payload), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (24 parse test cases). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
-- **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): NavMesh walking, an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
+- **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): two legs with a procedural gait (the step cycle follows how far the body moved; two-bone IK per leg keeps the stance foot planted), an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
+- **Navigation**: the NavMesh keeps 0.5 m clear of furniture, every furniture box is a Not Walkable area and the step height is 0.2 m, so the robot walks around the couch and tables, never over them. Touching any furniture or wall counts as a collision (`Core/Prop.cs`).
 
 ## Evaluation
 
@@ -99,22 +107,33 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 | Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half; canonical commands or the same requests paraphrased | **Language commands ×16** | `DigitalRoommate -batchmode -autoeval-commands 80 [-commands paraphrase]` |
 | Parse test only: the 24 test sentences, no robot | **Parse test** | `DigitalRoommate -batchmode -autoeval-parse -parser llm\|local` |
 
-### Results (Dec 14, after the merge)
+### Final results (Dec 14, legged robot, merged code)
 
-**Typed commands on the robot** (`EvalResults/dec14_language_eval_80layouts.csv`, 80 layouts; rerun with the head and arm measurements as `dec14_language_eval_80layouts_actual_aim.csv`, same outcomes row for row). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up). Each one ran on 5 layouts with the cup in place and 5 layouts after someone moved it.
+These are the numbers in the paper and the slides. All four files come from one build of the merged code (legged robot, LLM parser, head and arm measurement, paraphrased commands). The robot walks on legs, stays clear of furniture, and the scripted baseline stops after an empty grab instead of miming the rest of its plan.
+
+**Cleanup while you're away** (`EvalResults/final_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell):
+
+| Controller | Cup moved? | Success | Failed pickups | Collisions | Belief matches scene | Time (s) |
+|---|---|---|---|---|---|---|
+| Scripted baseline | no | **100%** | 0.00 | 0.00 | 100% | 19.8 |
+| Scripted baseline | **yes** | **0%** | 1.00 | 0.00 | 0% | 15.3 (stops early) |
+| State-driven | no | **100%** | 0.00 | 0.00 | 100% | 19.7 |
+| State-driven | **yes** | **100%** | 0.00 | 0.00 | 100% | 20.6 (1 re-plan) |
+
+**Typed commands on the robot** (`EvalResults/final_language_eval_80layouts.csv`, 80 layouts, keyword parser). There were 8 commands (where's my cup, point, look, reach, put in sink, put on desk, bring me, clean up), each on 5 layouts with the cup in place and 5 after someone moved it.
 
 | Controller | Cup moved first? | n | Success | Belief matched scene | Intended aim error | Head (actual gaze) error |
 |---|---|---|---|---|---|---|
 | Scripted baseline | no | 40 | **100%** | 100% | 0.0° | 0.0° |
-| Scripted baseline | **yes** | 40 | **0%** | 12% | 61.3° | 61.3° |
+| Scripted baseline | **yes** | 40 | **0%** | 0% | 79.8° | 79.4° |
 | State-driven | no | 40 | **100%** | 100% | 0.0° | 0.0° |
-| State-driven | **yes** | 40 | **100%** | 100% | 0.0° | 4.4° |
+| State-driven | **yes** | 40 | **100%** | 100% | 0.0° | 1.9° (max 9.5°) |
 
-The scripted roommate answers *"where's my cup?"* with "on the table" while the cup is on the desk. It points 16–86° off, reaches for an empty spot 4.2–9.5 m away, and "puts" a cup it never picked up. The state-driven roommate reads the moved cup from its world state and gets every command right.
+After the move, the scripted roommate answers *"where's my cup?"* with "on the table", points 20–90° off, looks 23–123° off and reaches 4.1–9.6 m from the cup. For put and bring it reaches for the empty table and reports that the cup isn't there. The state-driven roommate gets every command right.
 
-**Where the head and arm really point** (#10, same run). Aim and head errors are means over the look, point and find rows (15 per cell), measured after the 1.2–1.4 s hold, once the head has settled. The arm's real pointing direction (shoulder → hand) was within 0.1° of where the robot meant to point in every point and find row, for both controllers. The head is the exception. In 4 of the 5 state-driven "where's my cup?" rows after a move, the cup sat on the low coffee table. The head can tilt only 35° down (`RobotRig.cs`), so from its 1.62 m height it can't look straight at a cup on that table from closer than about 1.6 m. The arm pointed straight at the cup, but the head stayed 12.6–14.1° off. One "look at the cup" row was 12.4° off. The intended aim error is 0.0° in all of them. Success still uses the intended aim for look and the arm for point and find. Judged by the real head direction with the same 10° tolerance, the state-driven roommate's "look at the cup" would pass 4/5 after a move instead of 5/5. The scripted roommate's head error (61.3°) equals its aim error: its head faces exactly where it wrongly believes the cup is.
+**Where the head and arm really point** (same run). Aim and head errors are means over the look, point and find rows (15 per cell), read after the 1.2–1.4 s hold. The arm's real pointing direction (shoulder → hand) matched where the robot meant to point in all 40 point and find rows. The head is limited like a neck (±55° yaw, 10° up to 35° down), so it can't fully face a cup on the low coffee table from close by: the state-driven roommate's largest head error was 9.5°, still inside the 10° tolerance. The scripted roommate's head error (79.4°) is about its aim error: its head faces where it wrongly believes the cup is.
 
-**Parser × controller** (#4). Same 80 layouts, typed either as the canonical commands or as the same 8 requests paraphrased: "where did my mug go?", "point out my cup", "glance over at the cup", "can you touch your mug?", "drop the cup in the sink", "set the cup down on the desk", "hand me my cup", "tidy up your mess". None of these sentences is in the LLM's prompt. A row succeeds only if the parser read the request as intended and the robot then did it. Cup in place / cup moved:
+**Parser × controller** (`EvalResults/final_language_eval_80layouts_paraphrase.csv`). Same 80 layouts, with the 8 requests reworded: "where did my mug go?", "point out my cup", "glance over at the cup", "can you touch your mug?", "drop the cup in the sink", "set the cup down on the desk", "hand me my cup", "tidy up your mess". None of these sentences is in the LLM's prompt. A row succeeds only if the parser read the request as intended and the robot then did it. Cup in place / cup moved:
 
 | Parser | Commands | Understood as intended | Scripted baseline | State-driven |
 |---|---|---|---|---|
@@ -125,11 +144,11 @@ The scripted roommate answers *"where's my cup?"* with "on the table" while the 
 | Local LLM, qwen2.5:14b | canonical | 5/8 | 63% / **0%** | 63% / **63%** |
 | Local LLM, qwen2.5:14b | paraphrased | 6/8 | 75% / **0%** | 75% / **75%** |
 
-The keyword parser understood only the paraphrases that use words in its tables ("point out", "glance", "set … down"). It missed "mug", "drop", "hand me" and "your mess", and a request that isn't understood fails for both controllers, whatever the world state knows. For the requests that were understood, the world state still decides: after a move the state-driven roommate did all of them, and the scripted roommate did none. Files: `dec14_language_eval_80layouts_actual_aim.csv` (keyword, canonical) and `dec14_language_eval_80layouts_keyword_paraphrase.csv`.
+The keyword parser understood only the rewordings that use words in its tables ("point out", "glance", "set … down"). A request that isn't understood fails for both controllers, whatever the world state knows. For the requests that were understood, the world state still decides: after a move the state-driven roommate did 15/15 and the scripted roommate 0/15.
 
 **Where the LLM parser helps, and where the world state still matters.** On the paraphrases, the local LLM understood far more than the keyword parser (llama3.1:8b 7/8, qwen2.5:14b 6/8, keyword 3/8): it mapped "mug" to the cup, "drop … in" to put and "hand me" to bring. But on the canonical commands both local models did worse than the keyword parser (5/8 against 8/8). llama3.1:8b read "point at my cup" as look + point, "bring me my cup" as find, and padded "clean up your cup" with find, reach and put steps. qwen2.5:14b put a "bring it to you" step in front of both puts and the clean. "point out my cup" became find for both models. So neither parser is better everywhere: the LLM handles wording the keyword tables don't have, and the keyword parser never misreads the words it does know. The world state matters for every request that was understood, whichever parser understood it: after someone moved the cup, the state-driven roommate did all of them and the scripted roommate did none (0% in every row). A better parser can only raise how many requests are understood; after a change, only the world state turns an understood request into the right action. Files: `dec14_language_eval_80layouts_local_<model>_<canonical|paraphrase>.csv`.
 
-**Parsing** (`EvalResults/dec14_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The local LLMs on the same set (three runs each: one alone, one at the start of each language eval; `dec14_parse_eval_local_<model>*.csv`):
+**Parsing** (`EvalResults/final_parse_eval_keyword.csv`), keyword parser on the 24-case test set: canonical **10/10**, paraphrase **3/8**, ambiguous/context **2/6**. It fails on "mug", "drop", "hand me", "put it…" and "your mess". The local LLMs on the same set (three runs each: one alone, one at the start of each language eval; `dec14_parse_eval_local_<model>*.csv`):
 
 | Parser | Canonical | Paraphrase | Ambiguous/context | Total | Mean parse time |
 |---|---|---|---|---|---|
@@ -139,9 +158,11 @@ The keyword parser understood only the paraphrases that use words in its tables 
 
 Both run on an RTX 5070 Laptop GPU (8 GB). llama3.1:8b fits on the GPU. qwen2.5:14b (10.3 GB) doesn't, so Ollama runs part of it on the CPU, which is why it is slower. Even at temperature 0 with a fixed seed, llama3.1:8b scored differently between runs: GPU arithmetic isn't bit-for-bit repeatable, and a near-tie can flip a word. We also tried two prompt changes: a rule against adding steps nobody asked for, and the JSON schema written into the prompt (as Ollama's docs suggest). Neither helped both models beyond that run-to-run noise, so the prompt is unchanged.
 
-**Cleanup loop after the merge** (`EvalResults/dec14_cleanup_eval_100layouts.csv`, 100 layouts, 50 runs per cell): scripted 100% / **0%** (cup in place / moved), state-driven 100% / **100%**. The 30-layout run right after the merge (`dec14_cleanup_eval_30layouts_after_merge.csv`) and the midpoint and Nov 17 runs give the same result, so the merge didn't change the original behavior.
+Older runs (`dec14_*`, `nov17_*`, `midpoint_*`, wheeled robot) are kept for reference; the success pattern is the same in all of them. Two cleanup runs of the legged robot, before and after merging the LLM parser work, gave the same outcome in every trial.
 
-Caveats: **the LLM results come from small open-weight models run locally** (llama3.1:8b and qwen2.5:14b through Ollama, on an 8 GB laptop GPU), not from a frontier model. The Claude parser is built and wired in (F8), but we had no API credits to evaluate it, so every LLM number here is from the local models. They misread some commands the keyword parser gets right, so the LLM rows are a lower bound on what an LLM parser can do: a stronger model may understand more requests, but it can't change what happens after a move, which the world state decides. When someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Intended aim error" is the angle between where the robot meant to aim and where the cup really is. The head and arm errors are measured on the rendered pose.
+Caveats: **the LLM results come from small open-weight models run locally** (llama3.1:8b and qwen2.5:14b through Ollama, on an 8 GB laptop GPU), not from a frontier model. The Claude parser is built and wired in (F8), but we had no API credits to evaluate it, so every LLM number here is from the local models. They misread some commands the keyword parser gets right, so the LLM rows are a lower bound on what an LLM parser can do: a stronger model may understand more requests, but it can't change what happens after a move, which the world state decides. When someone moves the cup, the world state is told directly; the roommate doesn't discover it by looking yet. "Intended aim error" is the angle between where the robot meant to aim and where the cup really is; the head and arm errors are measured on the rendered pose.
+
+**Regenerating the demo video:** `DigitalRoommate -capture <folder> -language` writes 30 fps frames to `<folder>/frames_language`; encode them with `ffmpeg -framerate 30 -i f%05d.jpg -c:v libx264 -pix_fmt yuv420p language_demo.mp4`.
 
 ## Project layout
 
@@ -151,13 +172,12 @@ Caveats: **the LLM results come from small open-weight models run locally** (lla
 | `Assets/Editor/` | `SceneBuilder.cs` builds the whole apartment from code; `BuildPlayer.cs` builds the macOS app and the Windows app (**Digital Roommate ▸ Build Windows App**, for headless evals on a PC) |
 | `Assets/LookAtThat/` | Look at That, kept whole. Its scene `Assets/LookAtThat/Scenes/LookAtThat.unity` still runs (menu **Look At That ▸ 1. Build Demo Scene**). Its `ActionCommand` gained the roommate verbs and a `destination` field; its own verbs and JSON are unchanged. Updated to Look at That's final version: cloud LLM parser `Scripts/Parsing/LlmCommandParser.cs` (Claude, keyword fallback, **F8** in its scene), fixed gaze settle time, and an evaluation that runs both parsers. |
 | `EvalResults/` | CSVs from every eval run |
-| `Capture/` | screenshots and the Nov 17 demo video |
+| `Capture/` | screenshots, the final demo video (`language_demo.mp4`) and the Nov 17 video |
 
 ## Next
 
 - **A stronger LLM:** rerun the language evals with a bigger local model (`-ollama-model …`) or with Claude (`-parser llm`, needs API credits) to see how much of the misread commands were the small model's fault.
 - **Perception-driven beliefs:** the roommate learns the cup moved only by seeing it. Today the world state is told directly when someone moves it.
-- Language demo video for the final presentation.
 
 ## Credits
 

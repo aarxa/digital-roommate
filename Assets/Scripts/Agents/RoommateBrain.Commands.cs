@@ -51,7 +51,6 @@ public abstract partial class RoommateBrain
     /// State-driven re-reads its belief while acting; the script plans once.
     protected virtual bool RereadsBelief => false;
     /// The script keeps going after a failed pickup (it never checks); the state-driven roommate retries.
-    protected virtual bool ContinueAfterFailedPickup => false;
     protected virtual string BelievedCupStatus { get { var r = WS.Get(cup.id); return r != null ? r.status : cup.StatusString; } }
     /// Called when this roommate itself moved the cup during a command.
     protected virtual void OnCupMovedByCommand(string location, Vector3 position) { }
@@ -128,9 +127,10 @@ public abstract partial class RoommateBrain
         {
             case ActionType.Clean:
                 if (c.Target != cup.id) { EndCommand(false, $"I can only wash the cup"); return; }
-                if (BelievedCupStatus == "clean") { EndCommand(!cup.dirty, "your cup is already clean"); return; }
+                bool knowsWhere = BelievedCupLocation == cup.ActualLocation;
+                if (BelievedCupStatus == "clean") { EndCommand(!cup.dirty, "your cup is already clean", beliefMatched: knowsWhere); return; }
                 CleanupRequested = true;
-                EndCommand(false, "ok, I'll clean up the cup", deferred: true);
+                EndCommand(false, "ok, I'll clean up the cup", deferred: true, beliefMatched: knowsWhere);
                 return;
 
             case ActionType.Put:
@@ -277,17 +277,17 @@ public abstract partial class RoommateBrain
                 {
                     FailedPickups++;
                     WS.AddLog("roommate: pickup failed");
-                    if (ContinueAfterFailedPickup)
-                    {
-                        WS.Set(cup.id, "hand", BelievedCupStatus, "roommate", body.hand.position); // scripted effect
-                        OnCupMovedByCommand("hand", body.hand.position);
-                    }
-                    else if (RereadsBelief && ++_attempts <= 2 && Believe())
+                    if (RereadsBelief && ++_attempts <= 2 && Believe())
                     {
                         _phase = 0; _phaseT = 0f; body.MoveTo(_goal); // look again where the record says
                         return;
                     }
-                    else { Report(Outcome(false), "couldn't find the cup to pick up", "I couldn't find your cup"); return; }
+                    else
+                    {
+                        var miss = Outcome(false); miss.BeliefMatched = false;
+                        Report(miss, $"reached {At(_goalLoc)}, but the cup wasn't there", $"there's no cup {At(_goalLoc)}");
+                        return;
+                    }
                 }
                 body.MoveTo(_dest); Next();
                 return;
@@ -334,10 +334,10 @@ public abstract partial class RoommateBrain
         Publish(o, speech);
     }
 
-    void EndCommand(bool success, string detail, bool deferred = false)
+    void EndCommand(bool success, string detail, bool deferred = false, bool beliefMatched = true)
     {
         var o = Outcome(success);
-        o.Deferred = deferred; o.Detail = detail;
+        o.Deferred = deferred; o.Detail = detail; o.BeliefMatched = beliefMatched;
         Publish(o);
     }
 

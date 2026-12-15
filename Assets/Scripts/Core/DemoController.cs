@@ -191,12 +191,8 @@ public class DemoController : MonoBehaviour
     // ------------------------------------------------------------------ metrics
     public bool SceneSuccess => Active.Finished && cup.ActualLocation == "sink" && !cup.dirty;
 
-    public bool StateMatches
-    {
-        get
-        {
-            var r = WorldState.I.Get(cup.id);
-            return r != null && r.location == cup.ActualLocation && r.status == cup.StatusString;
-        }
-    }
+    /// Does the active roommate's own belief about the cup (where it is, and whether it is dirty) match the scene?
+    /// The state-driven roommate believes the world-state record; the scripted baseline believes its own steps.
+    public bool StateMatches =>
+        Active.BelievedCupLocation == cup.ActualLocation && Active.BelievedCupState == cup.StatusString;
 }

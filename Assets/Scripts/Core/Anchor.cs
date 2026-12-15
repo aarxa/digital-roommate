@@ -32,5 +32,3 @@ public class Anchor : MonoBehaviour
     }
 }
 
-/// Marker for furniture/walls; touching one counts as a collision in the metrics.
-public class Prop : MonoBehaviour { }
