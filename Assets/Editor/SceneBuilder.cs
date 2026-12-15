@@ -97,7 +97,7 @@ public static class SceneBuilder
         var mRingIdle = Mat("RingIdle", "#38bdf8", 0.5f, emissive: 2.2f);
         var mRingCarry = Mat("RingCarry", "#f5a65b", 0.5f, emissive: 2.2f);
         var mRingWash = Mat("RingWash", "#3fdc8a", 0.5f, emissive: 2.2f);
-        var mRingFail = Mat("RingFail", "#ff4d4d", 0.5f, emissive: 3.0f);
+        var mRingFail = Mat("RingFail", "#ff2020", 0.5f, emissive: 1.6f);
         var mRingDone = Mat("RingDone", "#9be7c4", 0.5f, emissive: 1.4f);
 
         // cup
@@ -161,6 +161,15 @@ public static class SceneBuilder
         Hidden(Box(env, "Couch Seat", new Vector3(-3.6f, 0.22f, -3.45f), new Vector3(2.8f, 0.45f, 0.9f), mTrim));
         Hidden(Box(env, "Couch Back", new Vector3(-3.6f, 0.6f, -3.85f), new Vector3(2.8f, 0.8f, 0.2f), mTrim));
         Hidden(Box(env, "Coffee Table", new Vector3(-3.6f, 0.22f, -2.0f), new Vector3(1.3f, 0.45f, 0.65f), mTrim));
+        // furniture that used to be visual only: the robot (and you) walked straight through it
+        Hidden(Box(env, "Bookshelf", new Vector3(-5.82f, 0.9f, 0.9f), new Vector3(0.36f, 1.8f, 1.24f), mTrim));
+        Hidden(Box(env, "TV Console", new Vector3(5.78f, 0.25f, -1.75f), new Vector3(0.4f, 0.5f, 1.8f), mTrim));
+        Hidden(Box(env, "Plant (desk corner)", new Vector3(-5.6f, 0.5f, 3.65f), new Vector3(0.56f, 1.0f, 0.56f), mTrim));
+        Hidden(Box(env, "Plant (living room)", new Vector3(-5.6f, 0.6f, -1.9f), new Vector3(0.66f, 1.2f, 0.66f), mTrim));
+        Hidden(Box(env, "Plant (TV corner)", new Vector3(5.65f, 0.45f, -3.6f), new Vector3(0.5f, 0.9f, 0.5f), mTrim));
+        Hidden(Box(env, "Floor Lamp", new Vector3(-5.35f, 0.8f, -3.45f), new Vector3(0.32f, 1.6f, 0.32f), mTrim));
+        Hidden(Box(env, "Shoe Bench", new Vector3(5.95f, 0.22f, -5.6f), new Vector3(0.6f, 0.44f, 1.2f), mTrim));
+        Hidden(Box(env, "Door (open)", new Vector3(3.8f, 1.03f, -4.75f), new Vector3(0.06f, 2.05f, 1.3f), mTrim));
 
         MakeAnchor(env, "sink", new Vector3(4.6f, 0.9f, 3.6f));
         MakeAnchor(env, "counter", new Vector3(2.4f, 0.9f, 3.55f));
@@ -336,21 +345,26 @@ public static class SceneBuilder
         var rb = rm.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
         var trig = rm.AddComponent<CapsuleCollider>(); trig.isTrigger = true; trig.center = new Vector3(0, 1.0f, 0); trig.radius = 0.24f; trig.height = 1.6f;
 
-        // base, wheels, status ring
-        L(C(PrimitiveType.Cylinder, rm, "Base", Vector3.zero, new Vector3(0.54f, 0.08f, 0.54f), mGraphite), new Vector3(0, 0.15f, 0));
-        var ring = L(C(PrimitiveType.Cylinder, rm, "Status Ring", Vector3.zero, new Vector3(0.56f, 0.012f, 0.56f), mRingIdle), new Vector3(0, 0.215f, 0));
-        L(C(PrimitiveType.Cylinder, rm, "Base Top", Vector3.zero, new Vector3(0.5f, 0.01f, 0.5f), mShell), new Vector3(0, 0.235f, 0));
-        var wheelL = Rot(L(C(PrimitiveType.Cylinder, rm, "Wheel L", Vector3.zero, new Vector3(0.18f, 0.025f, 0.18f), mRubber), new Vector3(-0.27f, 0.09f, 0)), 0, 0, 90f);
-        var wheelR = Rot(L(C(PrimitiveType.Cylinder, rm, "Wheel R", Vector3.zero, new Vector3(0.18f, 0.025f, 0.18f), mRubber), new Vector3(0.27f, 0.09f, 0)), 0, 0, 90f);
-        foreach (var w in new[] { wheelL, wheelR })
+        // two legs (hip → thigh → knee → shin → ankle → foot); RobotRig walks them with the NavMesh agent
+        L(C(PrimitiveType.Cube, rm, "Pelvis", Vector3.zero, new Vector3(0.36f, 0.12f, 0.22f), mGraphite), new Vector3(0, 0.84f, 0));
+        var ring = L(C(PrimitiveType.Cylinder, rm, "Status Ring", Vector3.zero, new Vector3(0.5f, 0.014f, 0.42f), mRingIdle), new Vector3(0, 0.9f, 0));
+        Transform hipL = null, hipR = null, kneeL = null, kneeR = null, ankleL = null, ankleR = null;
+        foreach (var side in new[] { -1, 1 })
         {
-            var hub = L(C(PrimitiveType.Cube, w, "Hub Mark", Vector3.zero, Vector3.one, mSteel), Vector3.zero);
-            hub.transform.localRotation = Quaternion.identity; hub.transform.localScale = new Vector3(0.3f, 1.1f, 0.9f);
+            string s = side < 0 ? "L" : "R";
+            var hipT = new GameObject($"Hip {s}").transform; hipT.SetParent(rm.transform, false); hipT.localPosition = new Vector3(side * 0.13f, 0.84f, 0);
+            L(C(PrimitiveType.Sphere, hipT.gameObject, $"Hip Joint {s}", Vector3.zero, Vector3.one * 0.13f, mJoint), Vector3.zero);
+            L(C(PrimitiveType.Cylinder, hipT.gameObject, $"Thigh {s}", Vector3.zero, new Vector3(0.11f, 0.2f, 0.11f), mShell), new Vector3(0, -0.2f, 0));
+            var kneeT = new GameObject($"Knee {s}").transform; kneeT.SetParent(hipT, false); kneeT.localPosition = new Vector3(0, -0.4f, 0);
+            L(C(PrimitiveType.Sphere, kneeT.gameObject, $"Knee Joint {s}", Vector3.zero, Vector3.one * 0.1f, mJoint), Vector3.zero);
+            L(C(PrimitiveType.Cylinder, kneeT.gameObject, $"Shin {s}", Vector3.zero, new Vector3(0.09f, 0.2f, 0.09f), mShell), new Vector3(0, -0.2f, 0));
+            var ankleT = new GameObject($"Ankle {s}").transform; ankleT.SetParent(kneeT, false); ankleT.localPosition = new Vector3(0, -0.4f, 0);
+            L(C(PrimitiveType.Sphere, ankleT.gameObject, $"Ankle Joint {s}", Vector3.zero, Vector3.one * 0.075f, mJoint), Vector3.zero);
+            L(C(PrimitiveType.Cube, ankleT.gameObject, $"Foot {s}", Vector3.zero, new Vector3(0.12f, 0.06f, 0.25f), mGraphite), new Vector3(0, -0.045f, 0.05f));
+            L(C(PrimitiveType.Cube, ankleT.gameObject, $"Sole {s}", Vector3.zero, new Vector3(0.125f, 0.015f, 0.255f), mRubber), new Vector3(0, -0.07f, 0.05f));
+            if (side < 0) { hipL = hipT; kneeL = kneeT; ankleL = ankleT; } else { hipR = hipT; kneeR = kneeT; ankleR = ankleT; }
         }
-        L(C(PrimitiveType.Sphere, rm, "Caster", Vector3.zero, Vector3.one * 0.08f, mRubber), new Vector3(0, 0.04f, 0.2f));
-        // column + torso
-        L(C(PrimitiveType.Cylinder, rm, "Column", Vector3.zero, new Vector3(0.13f, 0.32f, 0.13f), mJoint), new Vector3(0, 0.55f, 0));
-        L(C(PrimitiveType.Cylinder, rm, "Hip Collar", Vector3.zero, new Vector3(0.24f, 0.03f, 0.24f), mGraphite), new Vector3(0, 0.84f, 0));
+        // torso
         L(C(PrimitiveType.Capsule, rm, "Torso Shell", Vector3.zero, new Vector3(0.5f, 0.34f, 0.38f), mShell), new Vector3(0, 1.1f, 0));
         L(C(PrimitiveType.Cube, rm, "Chest Panel", Vector3.zero, new Vector3(0.24f, 0.16f, 0.02f), mFace), new Vector3(0, 1.14f, 0.185f));
         var chestLight = L(C(PrimitiveType.Cube, rm, "Chest Light", Vector3.zero, new Vector3(0.16f, 0.018f, 0.01f), mRingIdle), new Vector3(0, 1.1f, 0.197f));
@@ -397,7 +411,7 @@ public static class SceneBuilder
         body.upperArm = upper; body.foreArmSleeve = sleeve; body.foreArmRod = rod; body.elbow = elbow;
         var rig = rm.AddComponent<RobotRig>();
         rig.body = body; rig.head = head; rig.eyeL = eyeL.transform; rig.eyeR = eyeR.transform;
-        rig.wheelL = wheelL.transform; rig.wheelR = wheelR.transform;
+        rig.hipL = hipL; rig.hipR = hipR; rig.kneeL = kneeL; rig.kneeR = kneeR; rig.ankleL = ankleL; rig.ankleR = ankleR;
         rig.leftShoulder = lShoulder; rig.leftUpper = lUpper; rig.leftSleeve = lSleeve; rig.leftRod = lRod; rig.leftElbow = lElbow; rig.leftHand = lHand;
         rig.fingerA = fA.transform; rig.fingerB = fB.transform;
         rig.statusLights = new[] { ring.GetComponent<Renderer>(), chestLight.GetComponent<Renderer>(), antTip.GetComponent<Renderer>() };
@@ -757,7 +771,12 @@ public static class SceneBuilder
         g.name = name; g.transform.SetParent(parent.transform, false);
         g.transform.position = pos; g.transform.localScale = size;
         g.GetComponent<Renderer>().sharedMaterial = m;
-        if (prop) g.AddComponent<Prop>();
+        if (prop)
+        {
+            g.AddComponent<Prop>();
+            var mod = g.AddComponent<NavMeshModifier>();
+            mod.overrideArea = true; mod.area = 1; // Not Walkable: the robot walks around furniture, never over it
+        }
         g.isStatic = true;
         return g;
     }

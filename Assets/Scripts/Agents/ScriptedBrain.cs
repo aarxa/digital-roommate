@@ -21,7 +21,6 @@ public class ScriptedBrain : RoommateBrain
     Vector3 _beliefPos; string _beliefLoc;   // where the script thinks the cup is (only its own actions)
 
     // ---------------------------------------------------------------- beliefs (for typed commands)
-    protected override bool ContinueAfterFailedPickup => true;
     protected override string BelievedCupStatus => _beliefStatus;
     public override string BelievedCupLocation => _beliefLoc;
 
@@ -104,7 +103,15 @@ public class ScriptedBrain : RoommateBrain
             case Op.Grab:
                 if (!body.ReachDone) return false;
                 body.EndReach();
-                if (!body.TryGrab(cup)) { FailedPickups++; WS.AddLog("roommate: pickup failed (cup not where the script expected)"); }
+                if (!body.TryGrab(cup))
+                {
+                    // The gripper closed on nothing. The script has no step for that, so it stops here instead of
+                    // pretending to carry, drink from or wash a cup it never picked up.
+                    FailedPickups++;
+                    WS.AddLog("roommate: pickup failed, no cup where the script expected it");
+                    Fail($"no cup {Plain.At(s.loc ?? _beliefLoc)}, so my script stopped");
+                    return true;
+                }
                 WS.Set(cup.id, "hand", _beliefStatus, "roommate", body.hand.position); // scripted effect
                 _beliefLoc = "hand";
                 return true;
