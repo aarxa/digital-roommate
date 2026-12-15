@@ -60,7 +60,8 @@ public class DemoController : MonoBehaviour
         }
 
         // Headless language eval: Player -batchmode -autoeval-commands N → typed commands on N layouts.
-        // Add -parser llm for the cloud LLM parser (needs ANTHROPIC_API_KEY or anthropic_api_key.txt), and
+        // Add -parser llm for the cloud LLM parser (needs ANTHROPIC_API_KEY or anthropic_api_key.txt), or
+        // -parser local [-ollama-model NAME] for a model running on this machine through Ollama, and
         // -commands paraphrase to type the paraphrased commands instead of the canonical ones (issue #4).
         int j = System.Array.IndexOf(args, "-autoeval-commands");
         if (j >= 0)

@@ -6,19 +6,27 @@ using UnityEngine;
 /// Look at That's language layer, inside the apartment: you type a request, the parser turns it into
 /// the JSON payload, and the active roommate (state-driven or scripted) carries it out.
 /// Enter opens the box, Enter sends, Esc closes, Up/Down recall. While you type, the demo's letter
-/// hotkeys and WASD are off (In.Blocked). F8 switches parser: keyword baseline ⇄ cloud LLM (Claude).
+/// hotkeys and WASD are off (In.Blocked). F8 cycles the parser: keyword baseline → Claude (cloud LLM) →
+/// local LLM (Ollama).
 public class RoommateConsole : MonoBehaviour
 {
     public DemoController dc;
     public DemoHUD hud;
 
-    /// The active parser. Both get the same text and target list and return the same payload.
-    /// Start-up choice: -parser keyword|llm, otherwise (like Look at That) the LLM when there is an API key.
-    /// Headless runs stay on the keyword parser unless -parser llm is given, so older eval commands mean the same.
+    /// The active parser. All of them get the same text and target list and return the same payload.
+    /// Start-up choice: -parser keyword|llm|local, otherwise (like Look at That) Claude when there is an API key,
+    /// else the local model when Ollama has it. Headless runs stay on the keyword parser unless -parser is given,
+    /// so older eval commands mean the same. -ollama-model NAME picks the local model.
     public ICommandParser Parser { get; set; }
     public RoommateKeywordParser Keyword { get; } = new RoommateKeywordParser();
     public RoommateLlmParser Llm { get; private set; }
+    public RoommateOllamaParser Local { get; private set; }
     public bool UsingLlm => Llm != null && Parser == Llm;
+    public bool UsingLocal => Local != null && Parser == Local;
+    /// For labels: keyword, Claude (LLM) or local LLM (model).
+    public string ParserLabel => UsingLlm ? "Claude (LLM)" : UsingLocal ? $"local LLM ({Local.model})" : "keyword";
+    /// For file names: keyword, llm (Claude) or local-<model>, e.g. local-llama3.1-8b.
+    public string ParserTag => UsingLlm ? "llm" : UsingLocal ? "local-" + System.Text.RegularExpressions.Regex.Replace(Local.model, "[^a-zA-Z0-9.]+", "-") : "keyword";
     public ParseResult Last { get; private set; }
     public string LastText { get; private set; }
     public bool Typing { get; private set; }
@@ -51,9 +59,12 @@ public class RoommateConsole : MonoBehaviour
         if (!dc) dc = GetComponent<DemoController>();
         if (!hud) hud = GetComponent<DemoHUD>();
         Llm = new RoommateLlmParser(this);
+        Local = new RoommateOllamaParser(this);
+        string m = Arg("-ollama-model");
+        if (!string.IsNullOrEmpty(m)) Local.model = m;
         string choice = Arg("-parser");
-        bool llm = choice == "llm" || (choice != "keyword" && !Application.isBatchMode && RoommateLlmParser.HasKey);
-        Parser = llm ? (ICommandParser)Llm : Keyword;
+        bool llm = choice == "llm" || choice == "claude" || (choice == null && !Application.isBatchMode && RoommateLlmParser.HasKey);
+        Parser = choice == "local" || choice == "ollama" ? Local : llm ? (ICommandParser)Llm : Keyword;
     }
 
     static string Arg(string name)
@@ -63,16 +74,72 @@ public class RoommateConsole : MonoBehaviour
         return i >= 0 && i + 1 < args.Length ? args[i + 1].ToLowerInvariant() : null;
     }
 
-    /// Switch between the keyword baseline and the LLM parser (F8 or the HUD button).
-    public void UseLlm(bool on)
+    /// Next parser in the F8 / HUD cycle: keyword → Claude → local LLM → keyword.
+    public ICommandParser NextParser => UsingLlm ? Local : UsingLocal ? Keyword : (ICommandParser)Llm;
+    public void CycleParser() => UseParser(NextParser);
+
+    public void UseParser(ICommandParser p)
     {
-        Parser = on ? (ICommandParser)Llm : Keyword;
-        WorldState.I.AddLog(!on ? "parser: keyword (baseline)"
+        Parser = p;
+        if (p == Local) Local.Probe(() =>
+        {
+            if (Parser != Local) return;
+            if (Local.ServerUp != true) WorldState.I.AddLog($"Ollama isn't running at {RoommateOllamaParser.BaseUrl}, so the keyword parser will answer");
+            else if (Local.ModelReady != true) WorldState.I.AddLog($"Ollama doesn't have {Local.model} (ollama pull {Local.model}), so the keyword parser will answer");
+        });
+        string said = p == Keyword ? "parser: keyword (baseline)"
+            : p == Local ? $"parser: {Local.Name}"
             : RoommateLlmParser.HasKey ? $"parser: {Llm.Name}"
-            : "parser: LLM, but there is no API key, so the keyword parser will answer");
+            : "parser: Claude, but there is no API key, so the keyword parser will answer";
+        WorldState.I.AddLog(said);
+        Debug.Log("[console] " + said);
     }
 
-    void Start() { RegisterTargets(); }
+    void Start()
+    {
+        RegisterTargets();
+        // No -parser flag and no API key: use the local model if Ollama is running and has it.
+        if (Parser == Keyword && Arg("-parser") == null && !Application.isBatchMode)
+            Local.Probe(() => { if (Parser == Keyword && Local.ServerUp == true && Local.ModelReady == true) UseParser(Local); });
+
+        var lines = new List<string>();
+        var args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "-say") lines.Add(args[i + 1]);
+        if (lines.Count > 0) StartCoroutine(SayCo(lines));
+    }
+
+    /// -say "line" (repeatable): sends each line at start-up exactly as if it was typed into the box, the next one
+    /// once the roommate has done the last. A smoke test of typing with any parser, headless too
+    /// (-batchmode -parser local -say "hand me my mug"); Player.log gets a [say] line per reply and per outcome.
+    /// In batch mode the app quits after the last line.
+    System.Collections.IEnumerator SayCo(List<string> lines)
+    {
+        yield return new WaitForSeconds(1f);
+        Debug.Log($"[say] parser: {Parser.Name}");
+        foreach (string line in lines)
+        {
+            var brain = dc.Active;
+            var outcomes = new List<CommandOutcome>();
+            System.Action<CommandOutcome> note = o => outcomes.Add(o);
+            brain.CommandFinished += note;
+            ParseResult r = null;
+            Submit(line, x => r = x);
+            float t0 = Time.realtimeSinceStartup;
+            while (r == null && Time.realtimeSinceStartup - t0 < 120f) yield return null;
+            if (r == null) { brain.CommandFinished -= note; Debug.Log($"[say] “{line}” → no reply in 120 s"); continue; }
+            Debug.Log($"[say] “{line}” → {r.ParserName}: " +
+                      (r.Commands.Count > 0 ? r.ToJson() : "") + (r.Errors.Count > 0 ? " error: " + r.Errors[0] : "") +
+                      $" ({r.ParseMilliseconds:0} ms)");
+            float t1 = Time.time;
+            while (outcomes.Count < r.Commands.Count && Time.time - t1 < 150f) yield return null;
+            brain.CommandFinished -= note;
+            foreach (var o in outcomes)
+                Debug.Log($"[say] roommate: {o.Command.Action} {o.Command.Target}" +
+                          (string.IsNullOrEmpty(o.Command.Destination) ? "" : " → " + o.Command.Destination) +
+                          $": {(o.Deferred ? "handed to cleanup" : o.Success ? "done" : "failed")} ({o.Detail})");
+        }
+        if (Application.isBatchMode) Application.Quit();
+    }
 
     /// Gives the cup, every anchor and you a Look at That SceneTarget, so any parser sees the same list.
     public void RegisterTargets()
@@ -156,7 +223,7 @@ public class RoommateConsole : MonoBehaviour
     {
         if (dc.EvalRunning && Typing) Close();
         In.Blocked = Typing;
-        if (!dc.EvalRunning && In.Down(KeyCode.F8)) UseLlm(!UsingLlm);
+        if (!dc.EvalRunning && In.Down(KeyCode.F8)) CycleParser();
     }
 
     void Open() { Typing = true; _focusNext = true; In.Blocked = true; }
@@ -229,7 +296,7 @@ public class RoommateConsole : MonoBehaviour
     string Heard(bool present)
     {
         if (Parsing)
-            return $"You said <b>“{Esc(PendingText)}”</b>  →  {Col(HudStyle.WarnHex, UsingLlm ? "understanding… (asking Claude)" : "understanding…")}";
+            return $"You said <b>“{Esc(PendingText)}”</b>  →  {Col(HudStyle.WarnHex, UsingLlm ? "understanding… (asking Claude)" : UsingLocal ? "understanding… (asking the local model)" : "understanding…")}";
         if (Last == null) return Col(HudStyle.MutedHex, "Press Enter and tell the roommate what to do.");
         string said = $"You said <b>“{Esc(LastText)}”</b>";
         string fallback = Last.UsedFallback ? "  " + Col(HudStyle.WarnHex, "(LLM unavailable: keyword parser)") : "";
