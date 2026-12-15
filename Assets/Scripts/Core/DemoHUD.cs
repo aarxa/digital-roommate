@@ -22,8 +22,11 @@ public class DemoHUD : MonoBehaviour
     public bool Hidden => view == View.Hidden;
     public bool Presenting => view == View.Presentation;
 
+    RoommateConsole _console;
+
     bool CleanupEvalShown => eval != null && (eval.Running || eval.Results.Count > 0);
-    bool CommandEvalShown => commandEval != null && (commandEval.Running || commandEval.Results.Count > 0);
+    bool CommandEvalShown => commandEval != null &&
+        (commandEval.Running || commandEval.Results.Count > 0 || (commandEval.ParseOnly && commandEval.ParseRows.Count > 0));
     /// While an eval panel is up it takes the command box's place at the bottom of the screen.
     public bool EvalPanelShown => !Suppress && !Hidden && (CleanupEvalShown || CommandEvalShown);
 
@@ -36,9 +39,13 @@ public class DemoHUD : MonoBehaviour
 
     void Start()
     {
+        _console = GetComponent<RoommateConsole>();
         if (dc != null && dc.cup != null && dc.cup.GetComponent<CupHighlight>() == null)
             dc.cup.gameObject.AddComponent<CupHighlight>();
     }
+
+    /// "Claude (LLM)" or "keyword", for the panels.
+    string ParserLabel => _console == null ? "keyword" : _console.UsingLlm ? "Claude (LLM)" : "keyword";
 
     void Update()
     {
@@ -150,6 +157,13 @@ public class DemoHUD : MonoBehaviour
         if (Btn(dc.useBaseline ? "Switch to state-driven" : "Switch to scripted baseline", "B")) { dc.useBaseline = !dc.useBaseline; dc.ResetEpisode(); }
         if (Btn(dc.autonomousCleanup ? "Only clean up when asked" : "Clean up on its own", "M")) dc.autonomousCleanup = !dc.autonomousCleanup;
         if (Btn("Switch camera", "Tab")) dc.ObserverOverride = !dc.ObserverOverride;
+        if (_console != null)
+        {
+            if (Btn(_console.UsingLlm ? "Parser: Claude (LLM) → use keyword" : "Parser: keyword → use Claude (LLM)", "F8"))
+                _console.UseLlm(!_console.UsingLlm);
+            if (_console.UsingLlm && !RoommateLlmParser.HasKey)
+                GUILayout.Label(Col(HudStyle.WarnHex, $"No API key: set ANTHROPIC_API_KEY or add {RoommateLlmParser.KeyFile}. The keyword parser answers meanwhile."), _small);
+        }
 
         GUILayout.Space(8);
         GUILayout.Label("EVALUATION", _section);
@@ -159,6 +173,7 @@ public class DemoHUD : MonoBehaviour
         if (Btn("Cleanup ×30", null)) eval.Run(30);
         GUILayout.EndHorizontal();
         if (commandEval != null && Btn("Language commands ×16", null)) commandEval.Run(16);
+        if (commandEval != null && Btn($"Parse test: {RoommateCommandTestSet.Cases.Length} sentences · {ParserLabel}", null)) commandEval.RunParseOnly();
         GUI.enabled = true;
         if (eval.Running && Btn("Stop the evaluation", null)) eval.Stop();
         if (commandEval != null && commandEval.Running && Btn("Stop the evaluation", null)) commandEval.Stop();
@@ -201,7 +216,8 @@ public class DemoHUD : MonoBehaviour
         GUILayout.Label("DIGITAL ROOMMATE", _titleSmall);
         GUILayout.Space(2);
         RobotPill();
-        GUILayout.Space(10);
+        GUILayout.Label($"Understands you with: {ParserLabel} parser", _small);
+        GUILayout.Space(8);
         GUILayout.Label("WHERE THE ROBOT THINKS YOUR CUP IS", _section);
         GUILayout.Label($"{Plain.Capital(Plain.At(believed))}{Status(b.BelievedCupState)}", _big);
         GUILayout.Space(6);
@@ -245,8 +261,11 @@ public class DemoHUD : MonoBehaviour
     {
         bool cleanup = CleanupEvalShown;
         bool running = cleanup ? eval.Running : commandEval.Running;
-        string name = cleanup ? "Cleanup evaluation" : "Language evaluation";
-        string head = running
+        bool parseOnly = !cleanup && commandEval.ParseOnly;
+        string name = cleanup ? "Cleanup evaluation" : parseOnly ? "Parse test" : "Language evaluation";
+        string head = parseOnly
+            ? (running ? $"{name}: {commandEval.Done}/{commandEval.Total} sentences ({ParserLabel} parser)" : $"{name}: {commandEval.ParseRows.Count} sentences")
+            : running
             ? $"{name}: running {(cleanup ? eval.Done : commandEval.Done)}/{(cleanup ? eval.Total : commandEval.Total)} episodes (×{(cleanup ? eval.timeScale : commandEval.timeScale)} speed)"
             : $"{name}: {(cleanup ? eval.Results.Count : commandEval.Results.Count)} episodes";
         string body = (cleanup ? eval.Summary() : commandEval.Summary()).Trim('\n', '\r');
@@ -263,7 +282,7 @@ public class DemoHUD : MonoBehaviour
         if (foot.Length > 0) GUI.Label(new Rect(r.x + 16, r.yMax - 12 - 22, w - 32, 22), foot, _small);
         if (!running && GUI.Button(new Rect(r.xMax - 86, r.y + 10, 72, 26), "Close", _btnSmall))
         {
-            if (cleanup) eval.Results.Clear(); else commandEval.Results.Clear();
+            if (cleanup) eval.Results.Clear(); else commandEval.Clear();
         }
     }
 

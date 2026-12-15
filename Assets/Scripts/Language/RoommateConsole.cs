@@ -6,19 +6,29 @@ using UnityEngine;
 /// Look at That's language layer, inside the apartment: you type a request, the parser turns it into
 /// the JSON payload, and the active roommate (state-driven or scripted) carries it out.
 /// Enter opens the box, Enter sends, Esc closes, Up/Down recall. While you type, the demo's letter
-/// hotkeys and WASD are off (In.Blocked).
+/// hotkeys and WASD are off (In.Blocked). F8 switches parser: keyword baseline ⇄ cloud LLM (Claude).
 public class RoommateConsole : MonoBehaviour
 {
     public DemoController dc;
     public DemoHUD hud;
 
-    /// Swap in the LLM parser here; it gets the same text and target list and must return the same payload.
-    public ICommandParser Parser { get; set; } = new RoommateKeywordParser();
+    /// The active parser. Both get the same text and target list and return the same payload.
+    /// Start-up choice: -parser keyword|llm, otherwise (like Look at That) the LLM when there is an API key.
+    /// Headless runs stay on the keyword parser unless -parser llm is given, so older eval commands mean the same.
+    public ICommandParser Parser { get; set; }
+    public RoommateKeywordParser Keyword { get; } = new RoommateKeywordParser();
+    public RoommateLlmParser Llm { get; private set; }
+    public bool UsingLlm => Llm != null && Parser == Llm;
     public ParseResult Last { get; private set; }
     public string LastText { get; private set; }
     public bool Typing { get; private set; }
+    /// True while a line is out to the parser (the LLM answers after a network round trip).
+    public bool Parsing { get; private set; }
+    public string PendingText { get; private set; }
 
     readonly List<string> _sent = new List<string>();
+    readonly Queue<(string text, System.Action<ParseResult> done)> _waiting = new Queue<(string, System.Action<ParseResult>)>();
+    int _generation;
     string _input = "";
     int _recall = -1;
     bool _focusNext;
@@ -40,6 +50,26 @@ public class RoommateConsole : MonoBehaviour
     {
         if (!dc) dc = GetComponent<DemoController>();
         if (!hud) hud = GetComponent<DemoHUD>();
+        Llm = new RoommateLlmParser(this);
+        string choice = Arg("-parser");
+        bool llm = choice == "llm" || (choice != "keyword" && !Application.isBatchMode && RoommateLlmParser.HasKey);
+        Parser = llm ? (ICommandParser)Llm : Keyword;
+    }
+
+    static string Arg(string name)
+    {
+        var args = System.Environment.GetCommandLineArgs();
+        int i = System.Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1].ToLowerInvariant() : null;
+    }
+
+    /// Switch between the keyword baseline and the LLM parser (F8 or the HUD button).
+    public void UseLlm(bool on)
+    {
+        Parser = on ? (ICommandParser)Llm : Keyword;
+        WorldState.I.AddLog(!on ? "parser: keyword (baseline)"
+            : RoommateLlmParser.HasKey ? $"parser: {Llm.Name}"
+            : "parser: LLM, but there is no API key, so the keyword parser will answer");
     }
 
     void Start() { RegisterTargets(); }
@@ -60,31 +90,73 @@ public class RoommateConsole : MonoBehaviour
         t.colorWord = w.Item1; t.shapeWord = w.Item2;
     }
 
-    /// Parse a line and hand the commands to the active roommate.
-    public ParseResult Submit(string text)
+    /// Parse a line and hand the commands to the active roommate. onParsed gets the result: at once from the
+    /// keyword parser, after the round trip from the LLM. A line sent while another is out waits its turn,
+    /// so requests are carried out in the order they were typed.
+    public void Submit(string text, System.Action<ParseResult> onParsed = null)
     {
         text = (text ?? string.Empty).Trim();
-        if (text.Length == 0) return null;
+        if (text.Length == 0) return;
         WorldState.I.AddLog($"you: “{text}”");
-        LastText = text;
-        ParseResult result = null;
-        Parser.Parse(text, SceneTarget.All, r =>
+        if (Parsing) _waiting.Enqueue((text, onParsed));
+        else Send(text, onParsed);
+    }
+
+    void Send(string text, System.Action<ParseResult> onParsed)
+    {
+        Parsing = true; PendingText = text;
+        int generation = _generation;
+        try
         {
-            result = r; Last = r;
-            if (r.Commands.Count > 0) dc.Active.Enqueue(r.Commands);
-            if (r.Errors.Count > 0)
+            Parser.Parse(text, SceneTarget.All, r =>
             {
-                WorldState.I.AddLog($"roommate: sorry, I didn't get that ({r.Errors[0]})");
-                if (r.Commands.Count == 0) dc.Active.Speak("sorry, I didn't get that");
-            }
-        });
-        return result;
+                if (generation != _generation) return;   // cancelled while it was out (an eval started or stopped)
+                Parsing = false; PendingText = null;
+                Apply(text, r);
+                onParsed?.Invoke(r);
+                if (_waiting.Count > 0) { var next = _waiting.Dequeue(); Send(next.text, next.done); }
+            });
+        }
+        catch (System.Exception e)
+        {
+            // never leave the box stuck on "understanding…"
+            Debug.LogException(e);
+            Parsing = false; PendingText = null;
+            var failed = new ParseResult { Input = text, ParserName = Parser.Name };
+            failed.Errors.Add("parser error");
+            Apply(text, failed);
+            onParsed?.Invoke(failed);
+        }
+    }
+
+    /// Hand a parsed line to the active roommate. The language eval calls this directly so that both
+    /// controllers get the payload of one parse.
+    public void Apply(string text, ParseResult r)
+    {
+        LastText = text; Last = r;
+        if (r == null) return;
+        if (r.UsedFallback) WorldState.I.AddLog($"parser: {r.ParserName}");
+        if (r.Commands.Count > 0) dc.Active.Enqueue(r.Commands);
+        if (r.Errors.Count > 0)
+        {
+            WorldState.I.AddLog($"roommate: sorry, I didn't get that ({r.Errors[0]})");
+            if (r.Commands.Count == 0) dc.Active.Speak("sorry, I didn't get that");
+        }
+    }
+
+    /// Drop lines still out to the parser or waiting for it; their answers are ignored when they arrive.
+    public void CancelPending()
+    {
+        _generation++;
+        _waiting.Clear();
+        Parsing = false; PendingText = null;
     }
 
     void Update()
     {
         if (dc.EvalRunning && Typing) Close();
         In.Blocked = Typing;
+        if (!dc.EvalRunning && In.Down(KeyCode.F8)) UseLlm(!UsingLlm);
     }
 
     void Open() { Typing = true; _focusNext = true; In.Blocked = true; }
@@ -156,13 +228,16 @@ public class RoommateConsole : MonoBehaviour
     /// Line 1: "You said “where's my cup?” → find your cup", plus the parser's JSON in the full view.
     string Heard(bool present)
     {
+        if (Parsing)
+            return $"You said <b>“{Esc(PendingText)}”</b>  →  {Col(HudStyle.WarnHex, UsingLlm ? "understanding… (asking Claude)" : "understanding…")}";
         if (Last == null) return Col(HudStyle.MutedHex, "Press Enter and tell the roommate what to do.");
         string said = $"You said <b>“{Esc(LastText)}”</b>";
+        string fallback = Last.UsedFallback ? "  " + Col(HudStyle.WarnHex, "(LLM unavailable: keyword parser)") : "";
         if (Last.Commands.Count == 0)
-            return $"{said}  →  {Col(HudStyle.BadHex, "didn't understand" + (Last.Errors.Count > 0 ? $" ({Esc(Last.Errors[0])})" : ""))}";
+            return $"{said}  →  {Col(HudStyle.BadHex, "didn't understand" + (Last.Errors.Count > 0 ? $" ({Esc(Last.Errors[0])})" : ""))}{fallback}";
         string plain = string.Join(", then ", Last.Commands.Select(RoommateBrain.Describe));
         string json = present ? "" : "   " + Col("#7c8ba1", Esc(Last.ToJson()));
-        return $"{said}  →  {Col(HudStyle.GoodHex, plain)}{json}";
+        return $"{said}  →  {Col(HudStyle.GoodHex, plain)}{fallback}{json}";
     }
 
     /// Line 2: what the robot is doing now, what is waiting, or how the last request went.
