@@ -135,7 +135,7 @@ public class DemoHUD : MonoBehaviour
         if (b.Finished)
             GUILayout.Label(dc.SceneSuccess ? Col(HudStyle.GoodHex, "<b>Done ✓ the cup is clean in the sink</b>")
                                             : Col(HudStyle.BadHex, "<b>Failed ✗ the cup is not clean in the sink</b>"), _label);
-        GUILayout.Label($"World-state record matches the scene: {(dc.StateMatches ? Col(HudStyle.GoodHex, "yes") : Col(HudStyle.BadHex, "<b>no</b>"))}", _small);
+        GUILayout.Label($"Robot's belief matches the scene: {(dc.StateMatches ? Col(HudStyle.GoodHex, "yes") : Col(HudStyle.BadHex, "<b>no</b>"))}", _small);
 
         GUILayout.Space(10);
         GUI.enabled = !dc.EvalRunning;

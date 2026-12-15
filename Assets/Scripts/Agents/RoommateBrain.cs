@@ -15,6 +15,8 @@ public abstract partial class RoommateBrain : MonoBehaviour
 
     public bool DrinkDone { get; protected set; }
     public bool Finished { get; protected set; }
+    /// Finished without doing the job (the scripted baseline stops when its gripper closes on nothing).
+    public bool Failed { get; protected set; }
     public int FailedPickups { get; protected set; }
     public int Replans { get; protected set; }
     public float StartTime { get; private set; }
@@ -29,7 +31,7 @@ public abstract partial class RoommateBrain : MonoBehaviour
 
     public virtual void BeginEpisode()
     {
-        DrinkDone = false; Finished = false; FailedPickups = 0; Replans = 0;
+        DrinkDone = false; Finished = false; Failed = false; FailedPickups = 0; Replans = 0;
         CleanupRequested = false; StartTime = Time.time; EndTime = -1f; CurrentAction = "starting";
         Speech = null; SpeechTime = -100f;
         body.Collisions = 0;
@@ -54,4 +56,6 @@ public abstract partial class RoommateBrain : MonoBehaviour
         WS.AddLog($"roommate: {why}");
         Speak(why.Split('(')[0]);
     }
+
+    protected void Fail(string why) { Failed = true; Finish(why); }
 }
