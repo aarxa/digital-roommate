@@ -4,7 +4,12 @@ CS 6983 · Physical AI · final project
 
 A two-legged robot roommate shares an apartment with you. It uses a cup, leaves it on the table and cleans up later, and it also follows **typed requests** like *"where's my cup?"*, *"put my cup in the sink"* or *"bring me my cup"*.
 
-**Demo video (62 s):** [`Capture/language_demo.mp4`](Capture/language_demo.mp4). The state-driven roommate finds and brings the cup after someone moves it; the scripted baseline, in the same situation, points at the old spot and gives up when it reaches for an empty table.
+<p align="center">
+  <img src="Capture/roommate.gif" width="520" alt="The two-legged roommate walks to the desk, picks up the cup someone moved there, and brings it to the coffee table">
+</p>
+<p align="center"><i>Someone moved the cup to the desk. Asked to bring it, the roommate walks over, picks it up and brings it back to the coffee table.</i></p>
+
+**Demo video (62 s):** [`Capture/language_demo.mp4`](Capture/language_demo.mp4) (click *View raw* to download it). The state-driven roommate finds and brings the cup after someone moves it; the scripted baseline, in the same situation, points at the old spot and gives up when it reaches for an empty table.
 
 This project merges two course projects:
 - **Digital Roommate:** the apartment, the robot, the persistent **world state**, the behavior-tree planner, the scripted baseline and the evaluation harness.
