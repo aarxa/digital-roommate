@@ -16,7 +16,9 @@ using UnityEngine;
 /// Each command is parsed once, before the robot runs, and both controllers get that same payload: with the
 /// LLM parser a different reply can't be what separates them, and the network round trip doesn't use up
 /// episode time. During an eval the LLM parser never falls back to keywords, so its scores are its own.
-/// Headless: DigitalRoommate -batchmode -autoeval-commands 16 [-parser llm]
+/// Two command sets (issue #4): the canonical commands, or the same requests paraphrased. A row only succeeds if
+/// the parser read the command as intended AND the robot then did it.
+/// Headless: DigitalRoommate -batchmode -autoeval-commands 16 [-parser llm] [-commands paraphrase]
 ///           DigitalRoommate -batchmode -autoeval-parse [-parser llm]     (parse test set only, no robot)
 public class CommandEvalRunner : MonoBehaviour
 {
@@ -39,9 +41,48 @@ public class CommandEvalRunner : MonoBehaviour
         "clean up your cup",
     };
 
+    /// The same 8 requests, said the way people say them (issue #4). Paraphrases[i] means the same as Commands[i],
+    /// so results line up command by command. Some use words the keyword parser knows ("glance", "set … down"),
+    /// some don't ("mug", "drop", "hand me", "your mess"). None of these sentences is in the LLM's prompt.
+    public static readonly string[] Paraphrases =
+    {
+        "where did my mug go?",
+        "point out my cup",
+        "glance over at the cup",
+        "can you touch your mug?",
+        "drop the cup in the sink",
+        "set the cup down on the desk",
+        "hand me my cup",
+        "tidy up your mess",
+    };
+
+    /// What command i (canonical or paraphrased) should parse to.
+    static readonly ActionCommand[] Intended =
+    {
+        new ActionCommand(ActionType.Find, "cup"),
+        new ActionCommand(ActionType.Point, "cup"),
+        new ActionCommand(ActionType.Look, "cup"),
+        new ActionCommand(ActionType.Reach, "cup"),
+        new ActionCommand(ActionType.Put, "cup", "sink"),
+        new ActionCommand(ActionType.Put, "cup", "desk"),
+        new ActionCommand(ActionType.Bring, "cup", RoommateKeywordParser.PlayerId),
+        new ActionCommand(ActionType.Clean, "cup"),
+    };
+
+    /// Which set the language eval types: the canonical Commands, or the Paraphrases (HUD button / -commands paraphrase).
+    public bool useParaphrases;
+    public string SetName => useParaphrases ? "paraphrase" : "canonical";
+    string[] ActiveSet => useParaphrases ? Paraphrases : Commands;
+
+    /// Did the parser read command i as intended? Exactly one command, no errors, same action, target and destination.
+    static bool AsIntended(int i, ParseResult r) =>
+        RoommateCommandTestSet.Matches(new TestCase { Expected = new[] { Intended[i] } }, r);
+
     public class Result
     {
-        public int trial, seed; public string agent, command, payload, parser; public bool parsed, moved, success, beliefMatched;
+        public int trial, seed; public string agent, command, payload, parser, set; public bool parsed, intent, moved, success, beliefMatched;
+        /// The robot ran a command (it didn't when the parse failed). Belief is only measured when it did.
+        public bool acted;
         public float aimErr = -1, gazeErr = -1, pointErr = -1, reachErr = -1, time; public double parseMs;
         public int failedPickups, replans; public string detail;
     }
@@ -158,10 +199,11 @@ public class CommandEvalRunner : MonoBehaviour
         yield return ParseSetCo();
 
         // every command is parsed once, up front; both controllers get the same payload
+        var set = ActiveSet; string setName = SetName;
         var payloads = new Dictionary<string, ParseResult>();
         for (int i = 0; i < layouts; i++)
         {
-            string text = Commands[(i / 2) % Commands.Length];
+            string text = set[(i / 2) % set.Length];
             if (!payloads.ContainsKey(text)) yield return ParseOne(console.Parser, text, r => payloads[text] = r);
         }
         string parserName = console.Parser.Name;
@@ -171,8 +213,10 @@ public class CommandEvalRunner : MonoBehaviour
         {
             int seed = 2000 + i;
             bool perturb = i % 2 == 1;
-            string text = Commands[(i / 2) % Commands.Length];
+            int k = (i / 2) % set.Length;
+            string text = set[k];
             var parsed = payloads[text];
+            bool intent = AsIntended(k, parsed);
             for (int a = 0; a < 2; a++)
             {
                 dc.useBaseline = a == 0;
@@ -203,16 +247,19 @@ public class CommandEvalRunner : MonoBehaviour
                     while (!brain.Finished && Time.time - t0 < episodeTimeout) yield return null;
                     success = dc.SceneSuccess;
                 }
+                // a misread command that the robot carries out is still not what you asked for
+                success &= intent;
 
                 Results.Add(new Result
                 {
-                    trial = i, seed = seed, agent = a == 0 ? "scripted" : "state_driven", command = text,
-                    payload = parsed.ToJson(), parsed = ok, moved = moved, success = success,
-                    beliefMatched = o == null || o.BeliefMatched,
+                    trial = i, seed = seed, agent = a == 0 ? "scripted" : "state_driven", command = text, set = setName,
+                    payload = parsed.ToJson(), parsed = ok, intent = intent, moved = moved, success = success,
+                    beliefMatched = o == null || o.BeliefMatched, acted = o != null,
                     aimErr = o != null ? o.AimErrorDeg : -1, reachErr = o != null ? o.ReachErrorM : -1,
                     gazeErr = o != null ? o.GazeErrorDeg : -1, pointErr = o != null ? o.PointErrorDeg : -1,
                     failedPickups = o != null ? o.FailedPickups : 0, replans = o != null ? o.Replans : 0,
-                    time = Time.time - tc, detail = o != null ? o.Detail : (ok ? "timed out" : "parse failed"),
+                    time = Time.time - tc,
+                    detail = o != null ? o.Detail : ok ? "timed out" : "parse failed" + (parsed.Errors.Count > 0 ? ": " + parsed.Errors[0] : ""),
                     parser = parserName, parseMs = parsed.ParseMilliseconds,
                 });
                 Done++;
@@ -228,26 +275,28 @@ public class CommandEvalRunner : MonoBehaviour
     {
         string stamp = Stamp();
         var inv = CultureInfo.InvariantCulture;
-        // aim_err_deg is the INTENDED aim error (where it meant to aim vs. the object); the last two columns are
-        // where the head and the arm really point once settled (issue #10)
-        var sb = new StringBuilder("trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail,parser,parse_ms,actual_gaze_err_deg,actual_point_err_deg\n");
+        // aim_err_deg is the INTENDED aim error (where it meant to aim vs. the object); actual_gaze / actual_point are
+        // where the head and the arm really point once settled (issue #10). success = intent_correct AND the robot did it.
+        var sb = new StringBuilder("trial,seed,agent,command,payload,parsed,cup_moved,success,aim_err_deg,reach_err_m,belief_matched,failed_pickups,replans,time_s,detail,parser,parse_ms,actual_gaze_err_deg,actual_point_err_deg,command_set,intent_correct\n");
         foreach (var r in Results)
             sb.AppendLine($"{r.trial},{r.seed},{r.agent},{Q(r.command)},{Q(r.payload)},{r.parsed},{r.moved},{r.success}," +
-                          $"{(r.aimErr >= 0 ? r.aimErr.ToString("0.0") : "")},{(r.reachErr >= 0 ? r.reachErr.ToString("0.000") : "")}," +
-                          $"{r.beliefMatched},{r.failedPickups},{r.replans},{r.time:0.00},{Q(r.detail)}," +
+                          $"{(r.aimErr >= 0 ? r.aimErr.ToString("0.0", inv) : "")},{(r.reachErr >= 0 ? r.reachErr.ToString("0.000", inv) : "")}," +
+                          $"{(r.acted ? r.beliefMatched.ToString() : "")},{r.failedPickups},{r.replans},{r.time.ToString("0.00", inv)},{Q(r.detail)}," +
                           $"{Q(r.parser)},{r.parseMs.ToString("0.0", inv)}," +
-                          $"{(r.gazeErr >= 0 ? r.gazeErr.ToString("0.0", inv) : "")},{(r.pointErr >= 0 ? r.pointErr.ToString("0.0", inv) : "")}");
-        LastCsv = Path.Combine(Dir(), $"commands_eval_{Tag()}_{stamp}.csv");
+                          $"{(r.gazeErr >= 0 ? r.gazeErr.ToString("0.0", inv) : "")},{(r.pointErr >= 0 ? r.pointErr.ToString("0.0", inv) : "")}," +
+                          $"{r.set},{r.intent}");
+        LastCsv = Path.Combine(Dir(), $"commands_eval_{Tag()}_{(Results.Count > 0 ? Results[0].set : SetName)}_{stamp}.csv");
         File.WriteAllText(LastCsv, sb.ToString());
         WriteParseCsv(stamp);
-        Debug.Log($"[CommandEval] wrote {LastCsv}\n{Summary()}");
+        var missed = Results.Where(r => !r.intent).Select(r => $"“{r.command}” → {(r.parsed ? r.payload : r.detail)}").Distinct().ToList();
+        Debug.Log($"[CommandEval] wrote {LastCsv}\n{Summary()}" + (missed.Count > 0 ? "not understood as intended:\n  " + string.Join("\n  ", missed) + "\n" : ""));
     }
 
     void WriteParseCsv(string stamp)
     {
         var ps = new StringBuilder("id,category,text,parser,correct,parse_ms,payload\n");
         foreach (var p in ParseRows)
-            ps.AppendLine($"{p.id},{p.category},{Q(p.text)},{Q(p.parser)},{p.correct},{p.ms:0.000},{Q(p.payload)}");
+            ps.AppendLine($"{p.id},{p.category},{Q(p.text)},{Q(p.parser)},{p.correct},{p.ms.ToString("0.000", CultureInfo.InvariantCulture)},{Q(p.payload)}");
         string path = Path.Combine(Dir(), $"parse_eval_{Tag()}_{stamp}.csv");
         File.WriteAllText(path, ps.ToString());
         if (ParseOnly) LastCsv = path;
@@ -281,16 +330,23 @@ public class CommandEvalRunner : MonoBehaviour
             sb.AppendLine();
         }
         if (Results.Count == 0) return sb.ToString();
-        // aim° = where it meant to aim; gaze° / point° = where the head / arm really point (means over the rows that have them)
+        // which commands were typed, and how many of them the parser read as intended
+        var distinct = Results.GroupBy(r => r.command).Select(g => g.First()).ToList();
+        sb.AppendLine($"commands ({Results[0].set}): {distinct.Count(r => r.intent)}/{distinct.Count} understood as intended");
+        // success = understood as intended and done; aim° = where it meant to aim; gaze° / point° = where the head / arm
+        // really point (means over the rows that have them)
         sb.AppendLine("agent         cup    n  success  belief=  aim°  gaze°  point°  fail.pick  re-plans");
         foreach (var agent in new[] { "scripted", "state_driven" })
         foreach (var moved in new[] { false, true })
         {
             var g = Results.Where(r => r.agent == agent && r.moved == moved).ToList();
             if (g.Count == 0) continue;
-            sb.AppendLine(string.Format("{0,-13} {1,-5} {2,2}  {3,6:0}%  {4,6:0}%  {5,5} {6,6} {7,7}  {8,9:0.00}  {9,8:0.00}",
+            // belief= counts only the rows where the robot ran a command (a failed parse tests no belief)
+            var acted = g.Where(r => r.acted).ToList();
+            string belief = acted.Count > 0 ? (100f * acted.Count(r => r.beliefMatched) / acted.Count).ToString("0") + "%" : "–";
+            sb.AppendLine(string.Format("{0,-13} {1,-5} {2,2}  {3,6:0}%  {4,7}  {5,5} {6,6} {7,7}  {8,9:0.00}  {9,8:0.00}",
                 agent == "scripted" ? "scripted" : "state-driven", moved ? "moved" : "same", g.Count,
-                100f * g.Count(r => r.success) / g.Count, 100f * g.Count(r => r.beliefMatched) / g.Count,
+                100f * g.Count(r => r.success) / g.Count, belief,
                 Mean(g, r => r.aimErr), Mean(g, r => r.gazeErr), Mean(g, r => r.pointErr),
                 g.Average(r => r.failedPickups), g.Average(r => r.replans)));
         }
