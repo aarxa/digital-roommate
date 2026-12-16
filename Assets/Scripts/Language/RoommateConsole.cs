@@ -82,8 +82,9 @@ public class RoommateConsole : MonoBehaviour
         return i >= 0 && i + 1 < args.Length ? args[i + 1].ToLowerInvariant() : null;
     }
 
-    /// Next parser in the F8 / HUD cycle: keyword → Claude → local LLM → keyword.
-    public ICommandParser NextParser => UsingLlm ? Local : UsingLocal ? Keyword : (ICommandParser)Llm;
+    /// Next parser in the F8 / HUD cycle: keyword ⇄ cloud LLM. The local LLM (Ollama) is left out of the demo
+    /// cycle; headless evals still reach it with -parser local.
+    public ICommandParser NextParser => UsingLlm ? Keyword : (ICommandParser)Llm;
     public void CycleParser() => UseParser(NextParser);
 
     public void UseParser(ICommandParser p)
@@ -106,9 +107,6 @@ public class RoommateConsole : MonoBehaviour
     void Start()
     {
         RegisterTargets();
-        // No -parser flag and no API key: use the local model if Ollama is running and has it.
-        if (Parser == Keyword && Arg("-parser") == null && !Application.isBatchMode && OllamaListening())
-            Local.Probe(() => { if (Parser == Keyword && Local.ServerUp == true && Local.ModelReady == true) UseParser(Local); });
 
         foreach (var b in new RoommateBrain[] { dc.stateDriven, dc.scripted })
             if (b != null) { var who = b; who.CommandFinished += o => Note(who, o); }
@@ -391,19 +389,6 @@ public class RoommateConsole : MonoBehaviour
         if (v.z <= 0f || v.x < 0f || v.x > 1f || v.y < 0f || v.y > 1f) return false;
         if (!Physics.Linecast(cam.transform.position, p, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return true;
         return hit.transform == b.body.transform || hit.transform.IsChildOf(b.body.transform);
-    }
-
-    /// Is anything listening at Ollama's address? A plain socket check first, because a failed web request
-    /// makes Unity log a "Curl error 7" in the Console every time the app starts without Ollama running.
-    static bool OllamaListening()
-    {
-        try
-        {
-            var u = new System.Uri(RoommateOllamaParser.BaseUrl);
-            using (var c = new System.Net.Sockets.TcpClient())
-                return c.ConnectAsync(u.Host, u.Port).Wait(300) && c.Connected;
-        }
-        catch (System.Exception) { return false; }
     }
 
     static string Col(string hex, string s) => $"<color={hex}>{s}</color>";

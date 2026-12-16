@@ -58,7 +58,7 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 
 ### Keyword or LLM parser
 
-**F8** (or the HUD button) cycles through three parsers: the keyword parser, the **cloud LLM parser** (`Language/RoommateLlmParser.cs`, Claude `claude-opus-5-5` at low effort) and the **local LLM parser** (`Language/RoommateOllamaParser.cs`, an open-weight model on your own machine through [Ollama](https://ollama.com)). The panels show which one is active. While an LLM is thinking, the box says *understanding… (asking Claude)* or *(asking the local model)*. Requests typed meanwhile wait their turn.
+**F8** (or the HUD button) switches between the keyword parser and the cloud LLM parser; the local LLM parser is used only in headless runs, with `-parser local`. The three parsers: the keyword parser, the **cloud LLM parser** (`Language/RoommateLlmParser.cs`, Claude `claude-opus-5-5` at low effort) and the **local LLM parser** (`Language/RoommateOllamaParser.cs`, an open-weight model on your own machine through [Ollama](https://ollama.com)). The panels show which one is active. While an LLM is thinking, the box says *understanding… (asking Claude)* or *(asking the local model)*. Requests typed meanwhile wait their turn.
 
 - **API key (Claude):** set `ANTHROPIC_API_KEY`, or put the key on the first line of `anthropic_api_key.txt` in the project folder (next to the `.exe` in a Windows build). That file is gitignored. Never commit a key. With a key, the app starts on Claude. Without one, it starts on the local LLM if Ollama is running and has the model, otherwise on the keyword parser.
 - **No key, no network, a timeout, a refusal or an unreadable reply:** the keyword parser answers instead and the panel says so in orange. Evals turn this fallback off, so an LLM score is always the LLM's own.
@@ -83,7 +83,7 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 | **M** | autonomous cleanup while away ⇄ ask-only |
 | **R** / **L** | reset / random layout |
 | **Tab** | overhead observer camera |
-| **F8** | cycle the parser: keyword → Claude (LLM) → local LLM (Ollama) |
+| **F8** | switch the parser: keyword ⇄ cloud LLM (the local LLM runs only in headless evals, with `-parser local`) |
 | **H** | cycle the views: full panels → presentation (one card: which robot, where it thinks the cup is, where it really is) → hidden. Start the app with `-present` to open in the presentation view |
 | HUD buttons | everything above, plus the evals: **Cleanup ×10 / ×30**, **Language commands ×16** (with a button to switch canonical ⇄ paraphrased commands) and **Parse test** (the 24 test sentences on the active parser) |
 
