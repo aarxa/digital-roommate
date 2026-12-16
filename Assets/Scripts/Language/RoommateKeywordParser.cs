@@ -7,7 +7,7 @@ using UnityEngine;
 
 /// Keyword BASELINE parser for the apartment. It follows Look at That's KeywordCommandParser on purpose:
 /// a fixed verb table, clause splitting on "and / then / commas", and colour + shape + id scoring with
-/// no synonyms and no pronouns. Those gaps ("my mug", "put it away") are what the LLM parser should close.
+/// one synonym (mug for cup) and no pronouns. Those gaps ("my coffee", "put it away") are what the LLM parser should close.
 ///
 /// What it adds for the roommate:
 ///   - household verbs: find / clean / put / bring (plus Look at That's look / point / reach / reset)
@@ -53,6 +53,9 @@ public class RoommateKeywordParser : ICommandParser
     static readonly Regex ClauseSplit = new Regex(@"\b(?:and then|then|and)\b|[,;]", RegexOptions.Compiled);
     static readonly Regex NonWord = new Regex(@"[^a-z0-9_\s]", RegexOptions.Compiled);
 
+    /// Other words for an object, swapped in before matching: "mug" is the cup.
+    static readonly Dictionary<string, string> Synonyms = new Dictionary<string, string> { { "mug", "cup" }, { "mugs", "cup" } };
+
     public void Parse(string text, IReadOnlyList<SceneTarget> targets, Action<ParseResult> onDone)
     {
         onDone?.Invoke(ParseNow(text, targets));
@@ -69,6 +72,7 @@ public class RoommateKeywordParser : ICommandParser
         if (targets != null)
             foreach (var t in targets)
                 if (t.id.Contains("_")) norm = norm.Replace(" " + t.id.Replace('_', ' ') + " ", " " + t.id + " ");
+        foreach (var kv in Synonyms) norm = norm.Replace(" " + kv.Key + " ", " " + kv.Value + " ");
 
         ActionType? lastAction = null;
         foreach (string raw in ClauseSplit.Split(norm))
