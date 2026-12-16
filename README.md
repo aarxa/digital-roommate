@@ -93,7 +93,7 @@ The **keyword parser** is the baseline. Like Look at That's, it has no synonyms 
 - **State-driven roommate** (`Agents/StateDrivenBrain.cs`): a behavior tree with priorities **Do what you asked › Clean up › Have a drink › Relax**. Before each action it reads the world state, and it re-plans if the record changes mid-action.
 - **Scripted baseline** (`Agents/ScriptedBrain.cs`): a fixed action list planned at the start. It believes only its own steps (where it last put the cup) and never reads the record. If its gripper closes on nothing, it has no step for that, so it says so and stops.
 - **Commands** (`Agents/RoommateBrain.Commands.cs`): one shared executor for look / point / find / reach / put / bring / clean, so the **only** difference between the two controllers is where they believe things are.
-- **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateLlmParser` (Claude through the Messages API, same payload), `RoommateOllamaParser` (a local model through Ollama, same prompt, schema and payload), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (24 parse test cases). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
+- **Language layer** (`Scripts/Language/`): `RoommateKeywordParser` (Look at That's parser design plus household verbs and a destination slot), `RoommateLlmParser` (Claude through the Messages API, same payload), `RoommateOllamaParser` (a local model through Ollama, same prompt, schema and payload), `RoommateConsole` (the command box) and `RoommateCommandTestSet` (44 parse test cases; the final results use the first 24). Any parser that implements Look at That's `ICommandParser` can be swapped in through `RoommateConsole.Parser`.
 - **Body** (`Agents/RoommateBody.cs`, `RobotRig.cs`): two legs with a procedural gait (the step cycle follows how far the body moved; two-bone IK per leg keeps the stance foot planted), an analytic two-bone IK arm, attach-point pickups, and a head and eyes that track what it's doing.
 - **Navigation**: the NavMesh keeps 0.5 m clear of furniture, every furniture box is a Not Walkable area and the step height is 0.2 m, so the robot walks around the couch and tables, never over them. Touching any furniture or wall counts as a collision (`Core/Prop.cs`).
 
@@ -105,7 +105,9 @@ Both runners use randomized layouts and give both controllers the same layouts, 
 |---|---|---|
 | Cleanup loop: N layouts × 2 controllers, cup moved in half | **Run eval ×30** | `DigitalRoommate -batchmode -autoeval 100` |
 | Language: parse test set + N layouts × 2 controllers, one typed command each, cup moved in half; canonical commands or the same requests paraphrased | **Language commands ×16** | `DigitalRoommate -batchmode -autoeval-commands 80 [-commands paraphrase]` |
-| Parse test only: the 24 test sentences, no robot | **Parse test** | `DigitalRoommate -batchmode -autoeval-parse -parser llm\|local` |
+| Parse test only: the 44 test sentences, no robot | **Parse test** | `DigitalRoommate -batchmode -autoeval-parse -parser llm\|local` |
+
+`DigitalRoommate` stands for the built program: `Builds/Windows/DigitalRoommate.exe` on Windows, and on macOS `"Builds/DigitalRoommate.app/Contents/MacOS/Digital Roommate"` (with a space, since the app was renamed in #31). To open the Mac app in the presentation view: `open Builds/DigitalRoommate.app --args -present`.
 
 ### Final results (Dec 14, legged robot, merged code)
 
@@ -155,6 +157,8 @@ The keyword parser understood only the rewordings that use words in its tables (
 | Keyword | 10/10 | 3/8 | 2/6 | 15/24 | **0.2 ms** |
 | Local LLM, llama3.1:8b | 5–7/10 | 6/8 | 3–4/6 | 14–17/24 | 1.5–2.5 s |
 | Local LLM, qwen2.5:14b | 7/10 | 6–7/8 | 4/6 | 17–18/24 | 4.1–5.0 s |
+
+**Extended test set (Dec 15, #8).** The set now has 44 cases: the 24 above plus 14 more paraphrases and 6 more ambiguous requests. The keyword parser scores canonical **10/10**, paraphrase **8/22**, ambiguous/context **2/12** (20/44). It misses unknown verbs ("hand", "give", "pass", "take", "rinse", "drop"), "mug" and pronouns, and one paraphrase is a silent wrong guess: "bring me the cup on the coffee table" brings the cup *to* the coffee table, because the destination is read from the first "on/in/to". The LLM parsers haven't been scored on the 20 new cases. EditMode tests in `Assets/Tests/EditMode/Editor/RoommateParserTests.cs` check that every canonical case parses correctly and that ambiguous cases are understood or refused, never silently misread.
 
 Both run on an RTX 5070 Laptop GPU (8 GB). llama3.1:8b fits on the GPU. qwen2.5:14b (10.3 GB) doesn't, so Ollama runs part of it on the CPU, which is why it is slower. Even at temperature 0 with a fixed seed, both models scored differently between runs: GPU arithmetic isn't bit-for-bit repeatable, and a near-tie can flip a word. We also tried two prompt changes: a rule against adding steps nobody asked for, and the JSON schema written into the prompt (as Ollama's docs suggest). Neither helped both models beyond that run-to-run noise, so the prompt is unchanged.
 
